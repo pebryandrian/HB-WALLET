@@ -30,6 +30,12 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
   },
+  // Wajib untuk Google Play (kebijakan Data Safety & penghapusan akun) dan
+  // App Store Connect (App Privacy URL). Halaman publik, tanpa login.
+  other: {
+    "privacy-policy": "/privasi",
+    "account-deletion": "/hapus-akun",
+  },
 };
 
 export const viewport: Viewport = {

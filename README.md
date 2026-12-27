@@ -500,7 +500,8 @@ tidak bergantung pada zona waktu mesin.
 14. ~~**Notifikasi push (PWA)** — Web Push + VAPID tanpa dependency, preferensi per perangkat, kirim tes, klik notifikasi membuka aplikasi~~ ✅ selesai
 15. ~~**Role editor budget bersama** — kode undangan ber-role, ganti role anggota, editor ubah/hapus batas budget pemilik lewat RPC~~ ✅ selesai
 16. ~~**Bungkus native via Capacitor** — proyek Android & iOS (`android/`, `ios/`), deep link OAuth, ikon native, tombol kembali Android~~ ✅ selesai
-17. **Langkah berikutnya** — deploy produksi (Vercel + Supabase) lalu uji di perangkat Android/iPhone; opsional: push native FCM/APNs untuk aplikasi native
+17. ~~**Kesiapan rilis store** — halaman publik `/privasi` & `/hapus-akun`, fitur hapus akun (Zona bahaya di Pengaturan), metadata privasi, signing Android (`android/keystore.properties.example`), panduan `docs/RILIS-PLAYSTORE-APPSTORE.md`~~ ✅ selesai
+18. **Langkah berikutnya** — build AAB bertanda tangan lalu unggah ke Play Console; build iOS butuh macOS + Xcode; opsional: push native FCM/APNs untuk aplikasi native
 
 Semua tabel di skema dan fitur inti sudah lengkap; sisa pekerjaan bersifat distribusi & uji
 perangkat.

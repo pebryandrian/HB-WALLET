@@ -151,6 +151,14 @@ export const profileFormSchema = z.object({
 
 export const themeSchema = z.enum(["light", "dark"], { error: "Tema tidak valid" });
 
+export const deleteAccountSchema = z.object({
+  confirm: z
+    .string({ error: "Ketik HAPUS untuk mengonfirmasi." })
+    .trim()
+    .toUpperCase()
+    .pipe(z.literal("HAPUS", { error: "Ketik HAPUS untuk mengonfirmasi." })),
+});
+
 export const changePasswordSchema = z
   .object({
     password: z

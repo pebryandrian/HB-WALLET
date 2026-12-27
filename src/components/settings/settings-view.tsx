@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { useThemePreference } from "@/components/theme/use-theme-preference";
 import { PushSettings } from "@/components/notifications/push-settings";
 import { clearSessionLocalData } from "@/components/offline/clear-session-local-data";
+import { DangerZone } from "@/components/settings/danger-zone";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, Input } from "@/components/ui/field";
@@ -284,6 +285,21 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
         </Button>
       </motion.section>
 
+      <motion.div variants={sectionMotion}>
+        <DangerZone />
+      </motion.div>
+
+      <p className="pb-2 text-center text-[11px] font-medium text-muted">
+        HB Wallet ·{" "}
+        <Link href="/privasi" className="underline decoration-2 underline-offset-2 hover:text-fg">
+          Kebijakan Privasi
+        </Link>{" "}
+        ·{" "}
+        <Link href="/hapus-akun" className="underline decoration-2 underline-offset-2 hover:text-fg">
+          Hapus akun
+        </Link>
+      </p>
+
       <ConfirmDialog
         open={confirmSignOut}
         title="Keluar dari akun ini?"
@@ -298,8 +314,6 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
         }}
         onCancel={() => setConfirmSignOut(false)}
       />
-
-      <p className="pb-2 text-center text-[11px] font-medium text-muted">HB Wallet · data tersimpan aman di akunmu</p>
     </motion.div>
   );
 }

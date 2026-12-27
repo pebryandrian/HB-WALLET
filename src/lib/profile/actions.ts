@@ -4,8 +4,10 @@ import { revalidatePath } from "next/cache";
 
 import { getCurrentUser } from "@/lib/auth/session";
 import { mapDbError } from "@/lib/errors";
+import { deleteAccountData } from "@/lib/profile/delete-account";
 import {
   changePasswordSchema,
+  deleteAccountSchema,
   fieldErrors,
   profileFormSchema,
   themeSchema,
@@ -107,4 +109,40 @@ export async function changePassword(
 
   revalidatePath("/pengaturan");
   return { ok: true, message: "Password berhasil diubah." };
+}
+
+export type DeleteAccountState = { ok?: boolean; message?: string } | undefined;
+
+/**
+ * Hapus akun milik pengguna yang sedang login beserta seluruh datanya.
+ * Wajib mengetik "HAPUS" (divalidasi ulang di server). Data lokal di perangkat
+ * dibersihkan oleh komponen klien sebelum diarahkan ke /masuk.
+ */
+export async function deleteAccount(
+  _prev: DeleteAccountState,
+  formData: FormData,
+): Promise<DeleteAccountState> {
+  const parsed = deleteAccountSchema.safeParse({ confirm: formData.get("confirm") ?? "" });
+  if (!parsed.success) {
+    return { ok: false, message: "Ketik HAPUS untuk mengonfirmasi penghapusan akun." };
+  }
+
+  const { supabase, user } = await getCurrentUser();
+  if (!user) return { ok: false, message: "Sesi habis. Muat ulang halaman lalu coba lagi." };
+
+  const result = await deleteAccountData({
+    userId: user.id,
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    adminKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  });
+  if (!result.ok) return { ok: false, message: result.message };
+
+  try {
+    await supabase.auth.signOut();
+  } catch {
+    // Akun sudah dihapus; cookie sesi lama tidak berlaku lagi.
+  }
+
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Akunmu sudah dihapus." };
 }
