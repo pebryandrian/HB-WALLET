@@ -1,29 +1,40 @@
+import Image from "next/image";
+
 import { cn } from "@/lib/cn";
 
+/**
+ * Brand HB Wallet: satu gambar utuh (`/logo.png` — dompet "HB" + blok "Wallet").
+ *
+ * Sumber gambar adalah `public/Logo/Logo-Fix-1.png` (satu gambar yang sudah
+ * disatukan); `public/logo.png` adalah versi siap-web-nya (margin transparan
+ * dipangkas, tinggi 192 px, rasio 670:192). Karena wordmark "Wallet" ikut di
+ * dalam gambar, ukuran (`size`) hanya mengatur lebar tampil logo dan teks
+ * aksesibilitas "HB Wallet" disediakan lewat `sr-only`.
+ */
+const LOGO_WIDTH = 670;
+const LOGO_HEIGHT = 192;
+
 export function Brand({ className, size = "md" }: { className?: string; size?: "sm" | "md" | "lg" }) {
-  const sizes = {
-    sm: { box: "size-8 rounded-lg text-sm", text: "text-lg" },
-    md: { box: "size-10 rounded-xl text-base", text: "text-2xl" },
-    lg: { box: "size-14 rounded-2xl text-xl", text: "text-4xl" },
+  const width = {
+    sm: 100,
+    md: 130,
+    lg: 190,
   }[size];
 
   return (
-    <span className={cn("inline-flex items-center gap-2.5", className)}>
-      <span
-        className={cn(
-          "grid place-items-center border-2 border-ink bg-accent font-display font-bold text-ink shadow-ink-xs",
-          sizes.box,
-        )}
+    <span className={cn("inline-flex items-center", className)}>
+      <Image
+        src="/logo.png"
+        alt=""
+        width={width}
+        height={Math.round((width * LOGO_HEIGHT) / LOGO_WIDTH)}
+        sizes={`${width}px`}
+        loading={size === "lg" ? "eager" : "lazy"}
+        className="h-auto shrink-0 object-contain"
+        style={{ width }}
         aria-hidden
-      >
-        HB
-      </span>
-      <span className={cn("font-display font-bold tracking-tight text-fg", sizes.text)}>
-        HB{" "}
-        <span className="rounded-lg border-2 border-ink bg-block-blue px-1.5 text-ink shadow-ink-xs">
-          Wallet
-        </span>
-      </span>
+      />
+      <span className="sr-only">HB Wallet</span>
     </span>
   );
 }
