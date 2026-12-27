@@ -6,7 +6,8 @@ import { Archive, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Input } from "@/components/ui/field";
+import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs";
 import {
   createCategory,
   deleteCategory,
@@ -15,7 +16,7 @@ import {
   type CategoryState,
 } from "@/lib/categories/actions";
 import { cn } from "@/lib/cn";
-import { CATEGORY_ICON_CHOICES, renderIcon } from "@/lib/icons";
+import { CATEGORY_ICON_CHOICES, CATEGORY_ICON_LABEL, renderIcon } from "@/lib/icons";
 import type { CategoryType } from "@/types/db";
 
 export type CategoryRow = {
@@ -26,25 +27,35 @@ export type CategoryRow = {
   archived: boolean;
 };
 
-function IconPicker({ defaultValue }: { defaultValue: string }) {
-  const [selected, setSelected] = useState(defaultValue || "tag");
+const TYPE_OPTIONS: readonly SlidingTabOption<CategoryType>[] = [
+  { value: "expense", label: "Pengeluaran" },
+  { value: "income", label: "Pemasukan" },
+];
 
+function IconPicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (icon: string) => void;
+}) {
   return (
     <div>
-      <input type="hidden" name="icon" value={selected} />
+      <input type="hidden" name="icon" value={value} />
       <p className="mb-1.5 text-sm font-semibold text-fg">Ikon</p>
-      <div className="grid grid-cols-8 gap-1.5">
+      <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-8">
         {CATEGORY_ICON_CHOICES.map((key) => {
-          const active = selected === key;
+          const active = value === key;
           return (
             <button
               key={key}
               type="button"
-              onClick={() => setSelected(key)}
-              aria-label={`Pilih ikon ${key}`}
+              onClick={() => onChange(key)}
+              aria-label={CATEGORY_ICON_LABEL[key]}
               aria-pressed={active}
+              title={CATEGORY_ICON_LABEL[key]}
               className={cn(
-                "grid size-10 place-items-center rounded-xl border-2 transition active:translate-x-[1px] active:translate-y-[1px]",
+                "grid size-11 place-items-center rounded-xl border-2 transition active:translate-x-[1px] active:translate-y-[1px] sm:size-10",
                 active
                   ? "border-ink bg-accent text-ink shadow-ink-xs"
                   : "border-border bg-surface text-muted shadow-nb-xs hover:text-fg",
@@ -67,6 +78,9 @@ function CategoryFields({
   defaultType?: CategoryType;
 }) {
   const suffix = category?.id ?? "baru";
+  const [type, setType] = useState<CategoryType>(category?.type ?? defaultType);
+  const [icon, setIcon] = useState(category?.icon ?? "tag");
+
   return (
     <>
       {category ? <input type="hidden" name="id" value={category.id} /> : null}
@@ -82,18 +96,17 @@ function CategoryFields({
         />
       </Field>
 
-      <Field label="Jenis" htmlFor={`cat-type-${suffix}`}>
-        <Select
-          id={`cat-type-${suffix}`}
-          name="type"
-          defaultValue={category?.type ?? defaultType}
-        >
-          <option value="expense">Pengeluaran</option>
-          <option value="income">Pemasukan</option>
-        </Select>
+      <Field label="Jenis">
+        <SlidingTabs
+          label="Jenis kategori"
+          options={TYPE_OPTIONS}
+          value={type}
+          onChange={setType}
+        />
+        <input type="hidden" name="type" value={type} />
       </Field>
 
-      <IconPicker defaultValue={category?.icon ?? "tag"} />
+      <IconPicker value={icon} onChange={setIcon} />
     </>
   );
 }
@@ -113,16 +126,24 @@ function StateMessage({ state }: { state: CategoryState }) {
   );
 }
 
-function CreateCategory({ defaultType }: { defaultType: CategoryType }) {
+function CreateCategory({
+  defaultType,
+  defaultOpen = false,
+}: {
+  defaultType: CategoryType;
+  defaultOpen?: boolean;
+}) {
   const [state, action, pending] = useActionState(createCategory, undefined);
 
   return (
     <Collapsible
+      defaultOpen={defaultOpen}
       trigger={({ open, toggle }) => (
         <ToggleTrigger
           open={open}
           toggle={toggle}
           label={open ? "Tutup form" : "+ Tambah kategori"}
+          className={open ? "border-solid" : undefined}
         />
       )}
     >
@@ -227,7 +248,11 @@ function CategoryCard({ category }: { category: CategoryRow }) {
       ) : null}
 
       {editing ? (
-        <form action={action} className="mt-4 flex flex-col gap-4 border-t-2 border-border pt-4">
+        <form
+          key={`${category.type}|${category.name}|${category.icon}`}
+          action={action}
+          className="mt-4 flex flex-col gap-4 border-t-2 border-border pt-4"
+        >
           <CategoryFields category={category} />
           <StateMessage state={state} />
           <Button type="submit" fullWidth loading={saving}>
@@ -251,7 +276,7 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
           Pengeluaran ({expense.length})
         </h2>
         <div className="space-y-4">
-          <CreateCategory defaultType="expense" />
+          <CreateCategory defaultType="expense" defaultOpen={expense.length === 0} />
           <ul className="space-y-3">
             {expense.map((c) => (
               <CategoryCard key={c.id} category={c} />
@@ -270,7 +295,7 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
           Pemasukan ({income.length})
         </h2>
         <div className="space-y-4">
-          <CreateCategory defaultType="income" />
+          <CreateCategory defaultType="income" defaultOpen={income.length === 0} />
           <ul className="space-y-3">
             {income.map((c) => (
               <CategoryCard key={c.id} category={c} />

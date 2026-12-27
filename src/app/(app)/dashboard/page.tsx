@@ -5,6 +5,7 @@ import { ArrowRight, Layers, Plus, Wallet } from "lucide-react";
 import { ProgressBar } from "@/components/ui/progress";
 import { TransactionRow } from "@/components/transaction/transaction-row";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion/reveal";
+import { ThemeQuickToggle } from "@/components/theme/theme-quick-toggle";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDashboardSummary } from "@/lib/data/dashboard";
 import { formatRupiah } from "@/lib/finance/format";
@@ -75,19 +76,22 @@ async function DashboardContent({
   return (
     <>
       <header className="mb-6 flex items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-muted">Hai, {s.name} 👋</p>
           <h1 className="mt-1.5 font-display text-2xl leading-tight font-bold text-fg">
             Mau catat apa hari ini?
           </h1>
         </div>
-        <Link
-          href="/pengaturan"
-          aria-label="Buka pengaturan"
-          className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-ink bg-block-pink font-display text-sm font-bold text-ink shadow-ink-xs transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
-        >
-          {(s.name || "K").slice(0, 1).toUpperCase()}
-        </Link>
+        <div className="flex shrink-0 items-center gap-2">
+          <ThemeQuickToggle />
+          <Link
+            href="/pengaturan"
+            aria-label="Buka pengaturan"
+            className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-ink bg-block-pink font-display text-sm font-bold text-ink shadow-ink-xs transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
+          >
+            {(s.name || "K").slice(0, 1).toUpperCase()}
+          </Link>
+        </div>
       </header>
 
       {/* Balance hero — blok kuning utama */}

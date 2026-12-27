@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { WALLET_TYPE_HINT, WALLET_TYPE_LABEL, isLiability } from "@/lib/wallets/types";
-import { ICON_MAP, iconFor, renderIcon } from "@/lib/icons";
+import { CATEGORY_ICON_CHOICES, CATEGORY_ICON_LABEL, ICON_MAP, iconFor, renderIcon } from "@/lib/icons";
 import type { WalletType } from "@/types/db";
 
 const ALL_TYPES: WalletType[] = ["cash", "bank", "ewallet", "credit_card", "paylater"];
@@ -54,5 +54,16 @@ describe("ikon kategori", () => {
     const el = renderIcon("utensils", "size-4");
     expect(el).toBeTruthy();
     expect(typeof el).toBe("object");
+  });
+
+  it("semua pilihan ikon form ada di ICON_MAP dan punya label", () => {
+    for (const key of CATEGORY_ICON_CHOICES) {
+      expect(ICON_MAP[key], `ikon "${key}" tidak ditemukan di ICON_MAP`).toBeDefined();
+      expect(CATEGORY_ICON_LABEL[key], `label "${key}" kosong`).toBeTruthy();
+    }
+  });
+
+  it("pilihan ikon tidak punya duplikat", () => {
+    expect(new Set(CATEGORY_ICON_CHOICES).size).toBe(CATEGORY_ICON_CHOICES.length);
   });
 });

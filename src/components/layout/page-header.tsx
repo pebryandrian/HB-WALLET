@@ -6,6 +6,7 @@ import { ChevronLeft } from "lucide-react";
 
 import { EASE_OUT, POP_SPRING } from "@/lib/motion";
 import { NotificationBell } from "@/components/notifications/notification-bell";
+import { ThemeQuickToggle } from "@/components/theme/theme-quick-toggle";
 
 /** Header halaman dengan tombol kembali opsional, dengan animasi masuk halus. */
 export function PageHeader({
@@ -24,7 +25,7 @@ export function PageHeader({
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, ease: EASE_OUT }}
-      className="flex items-start gap-3.5 py-6"
+      className="flex flex-wrap items-start gap-x-3.5 gap-y-3 py-6"
     >
       {backHref ? (
         <motion.div whileTap={{ scale: 0.9 }} transition={POP_SPRING} className="mt-0.5">
@@ -38,7 +39,7 @@ export function PageHeader({
         </motion.div>
       ) : null}
       <motion.div
-        className="min-w-0 flex-1"
+        className="min-w-28 flex-1"
         initial={{ opacity: 0, y: -6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, ease: EASE_OUT, delay: 0.05 }}
@@ -50,8 +51,9 @@ export function PageHeader({
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={POP_SPRING}
-        className="flex shrink-0 items-center gap-2"
+        className="ml-auto flex shrink-0 items-center gap-2 self-start"
       >
+        <ThemeQuickToggle />
         <NotificationBell />
         {action}
       </motion.div>

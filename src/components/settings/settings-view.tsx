@@ -1,12 +1,12 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Bell, ChevronRight, LogOut, Palette, User } from "lucide-react";
 
 import { ThemeToggle } from "@/components/theme/theme-toggle";
-import { useTheme } from "@/components/theme/theme-provider";
+import { useThemePreference } from "@/components/theme/use-theme-preference";
 import { PushSettings } from "@/components/notifications/push-settings";
 import { clearSessionLocalData } from "@/components/offline/clear-session-local-data";
 import { Button } from "@/components/ui/button";
@@ -15,8 +15,7 @@ import { Field, Input } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { EASE_OUT } from "@/lib/motion";
 import { signOut } from "@/lib/auth/actions";
-import { saveTheme, updateProfile, type ProfileState } from "@/lib/profile/actions";
-import { setPendingTheme, type AppTheme } from "@/lib/theme";
+import { updateProfile, type ProfileState } from "@/lib/profile/actions";
 
 type SettingsProfile = {
   full_name: string | null;
@@ -34,28 +33,7 @@ const sectionMotion = {
  * lalu disimpan ke profil supaya ikut ke perangkat lain.
  */
 function ThemePreference() {
-  const { theme, setTheme } = useTheme();
-  const [message, setMessage] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-
-  function choose(next: AppTheme) {
-    if (next === theme) return;
-    setTheme(next);
-    setPendingTheme(next);
-    setMessage(null);
-    startTransition(async () => {
-      try {
-        const res = await saveTheme(next);
-        if (res?.ok === false) {
-          setMessage(res.message ?? "Tema tersimpan di perangkat ini saja.");
-        } else {
-          setPendingTheme(null);
-        }
-      } catch {
-        setMessage("Tema tersimpan di perangkat ini saja.");
-      }
-    });
-  }
+  const { choose, pending, message } = useThemePreference();
 
   return (
     <div aria-busy={pending || undefined} className="pt-1">
