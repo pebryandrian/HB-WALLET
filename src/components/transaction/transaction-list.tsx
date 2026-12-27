@@ -1,0 +1,551 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
+import { Download, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Field, Input } from "@/components/ui/field";
+import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs";
+import { cn } from "@/lib/cn";
+import { EASE_OUT } from "@/lib/motion";
+import { formatRupiah } from "@/lib/finance/format";
+import { formatDateID } from "@/lib/finance/range";
+import {
+  activeFilterCount,
+  filterTransactions,
+  isFilterActive,
+  type TransactionFilter,
+} from "@/lib/finance/filters";
+import { groupTransactionsByDate } from "@/lib/finance/analytics";
+import { csvFileName, transactionsToCsv } from "@/lib/finance/csv";
+import { deleteTransaction, restoreTransaction } from "@/lib/transactions/actions";
+import { transactionPresetRange, type TransactionRangePreset } from "@/lib/finance/range";
+import { renderIcon } from "@/lib/icons";
+import type { TransactionListItem } from "@/lib/data/transactions";
+import type { CategoryType } from "@/types/db";
+
+type CategoryOption = { id: string; name: string; icon: string; type: CategoryType };
+
+const PRESET_OPTIONS: { value: "" | TransactionRangePreset; label: string }[] = [
+  { value: "", label: "Semua waktu" },
+  { value: "today", label: "Hari ini" },
+  { value: "7d", label: "7 hari" },
+  { value: "30d", label: "30 hari" },
+  { value: "month", label: "Bulan ini" },
+];
+
+type TypeFilter = "all" | "income" | "expense";
+
+const TYPE_FILTER_OPTIONS: readonly SlidingTabOption<TypeFilter>[] = [
+  { value: "all", label: "Semua" },
+  { value: "expense", label: "Pengeluaran" },
+  { value: "income", label: "Pemasukan" },
+];
+
+export function TransactionList({
+  transactions,
+  categories,
+  monthStartDay = 1,
+}: {
+  transactions: TransactionListItem[];
+  categories: CategoryOption[];
+  /** Payday (1-28) used so "Bulan ini" follows the fiscal month. */
+  monthStartDay?: number;
+}) {
+  const router = useRouter();
+  const [search, setSearch] = useState("");
+  const [preset, setPreset] = useState<string>("");
+  const [type, setType] = useState<TypeFilter>("all");
+  const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  const [minAmount, setMinAmount] = useState("");
+  const [maxAmount, setMaxAmount] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TransactionListItem | null>(null);
+  const [bounds, setBounds] = useState<{ from?: string; to?: string }>({});
+  const [lastDeleted, setLastDeleted] = useState<{ id: string; description: string } | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function selectPreset(next: string) {
+    setPreset(next);
+    if (!next) {
+      setBounds({});
+      return;
+    }
+    setBounds(transactionPresetRange(next as TransactionRangePreset, new Date(), monthStartDay));
+  }
+
+  const filter: TransactionFilter = useMemo(() => {
+    const min = minAmount ? Number(minAmount) : null;
+    const max = maxAmount ? Number(maxAmount) : null;
+    return {
+      from: bounds.from,
+      to: bounds.to,
+      type,
+      categoryIds,
+      minAmount: min !== null && Number.isFinite(min) ? min : null,
+      maxAmount: max !== null && Number.isFinite(max) ? max : null,
+      search,
+    };
+  }, [bounds, type, categoryIds, minAmount, maxAmount, search]);
+
+  const filtered = useMemo(() => filterTransactions(transactions, filter), [transactions, filter]);
+  const hasActiveFilter = isFilterActive(filter);
+  const filterCount = activeFilterCount(filter);
+  const groups = useMemo(() => groupTransactionsByDate(filtered), [filtered]);
+
+  function toggleCategory(id: string) {
+    setCategoryIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function resetFilters() {
+    setPreset("");
+    setBounds({});
+    setType("all");
+    setCategoryIds([]);
+    setMinAmount("");
+    setMaxAmount("");
+    setSearch("");
+  }
+
+  function confirmDelete() {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setError(null);
+    setMessage(null);
+    startTransition(async () => {
+      try {
+        const res = await deleteTransaction(target.id);
+        if (res?.ok) {
+          setDeleteTarget(null);
+          setLastDeleted({ id: target.id, description: target.description });
+          setMessage(null);
+          router.refresh();
+        } else {
+          setError(res?.message ?? "Gagal menghapus transaksi.");
+        }
+      } catch {
+        setError("Gagal menghapus transaksi. Periksa koneksi lalu coba lagi.");
+      }
+    });
+  }
+
+  function undoDelete() {
+    if (!lastDeleted) return;
+    setError(null);
+    startTransition(async () => {
+      try {
+        const res = await restoreTransaction(lastDeleted.id);
+        if (res?.ok) {
+          setMessage(`"${lastDeleted.description}" dikembalikan.`);
+          setLastDeleted(null);
+          router.refresh();
+        } else {
+          setError(res?.message ?? "Gagal mengurungkan penghapusan.");
+        }
+      } catch {
+        setError("Gagal mengurungkan penghapusan. Periksa koneksi lalu coba lagi.");
+      }
+    });
+  }
+
+  const activeCategories = categories.filter((c) => !categoryIds.includes(c.id));
+  const selectedCategories = categories.filter((c) => categoryIds.includes(c.id));
+
+  function exportCsv() {
+    setError(null);
+    if (filtered.length === 0) {
+      setMessage("Tidak ada transaksi untuk diekspor.");
+      return;
+    }
+    try {
+      const csv = transactionsToCsv(filtered);
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = csvFileName(new Date());
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setMessage(`${filtered.length} transaksi diekspor ke CSV.`);
+    } catch {
+      setError("Gagal mengekspor CSV. Coba lagi sebentar lagi.");
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative min-w-0 flex-1 basis-48">
+          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari deskripsi atau catatan…"
+            aria-label="Cari transaksi"
+            className="pl-9"
+          />
+        </div>
+        <Button
+          variant="secondary"
+          onClick={exportCsv}
+          disabled={filtered.length === 0}
+          leading={<Download aria-hidden className="size-4" />}
+          className="min-h-11 shrink-0 px-3"
+          aria-label={`Ekspor ${filtered.length} transaksi ke CSV`}
+          title="Unduh transaksi yang sedang tampil sebagai CSV"
+        >
+          CSV
+        </Button>
+        <Button
+          variant={hasActiveFilter ? "primary" : "secondary"}
+          onClick={() => setShowFilters((v) => !v)}
+          aria-expanded={showFilters}
+          aria-controls="transaction-filters"
+          leading={<SlidersHorizontal aria-hidden className="size-4" />}
+          className="shrink-0"
+        >
+          Filter{filterCount > 0 ? ` (${filterCount})` : ""}
+        </Button>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {hasActiveFilter ? (
+          <motion.div
+            key="active-filters"
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2 }}
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {selectedCategories.map((c) => (
+              <motion.button
+                key={c.id}
+                layout
+                initial={{ opacity: 0, scale: 0.85 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.85 }}
+                type="button"
+                onClick={() => toggleCategory(c.id)}
+                aria-label={`Hapus filter ${c.name}`}
+                className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-accent px-2.5 py-1 text-[11px] font-bold text-ink shadow-ink-xs"
+              >
+                {c.name} <X aria-hidden className="size-3" />
+              </motion.button>
+            ))}
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="rounded-full border-2 border-border bg-surface px-2.5 py-1 text-[11px] font-semibold text-muted transition hover:text-fg active:translate-x-[1px] active:translate-y-[1px]"
+            >
+              Atur ulang
+            </button>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence initial={false}>
+        {showFilters ? (
+          <motion.div
+            key="filter-panel"
+            id="transaction-filters"
+            initial={{ opacity: 0, height: 0, y: -8 }}
+            animate={{ opacity: 1, height: "auto", y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -8 }}
+            transition={{ duration: 0.3, ease: EASE_OUT }}
+            className="overflow-hidden"
+          >
+            <div className="space-y-4 rounded-card border-2 border-border bg-surface p-5 shadow-nb">
+          <Field label="Periode">
+            <div className="flex flex-wrap gap-2">
+              {PRESET_OPTIONS.map((p) => (
+                <button
+                  key={p.value}
+                  type="button"
+                  onClick={() => selectPreset(p.value)}
+                  aria-pressed={preset === p.value}
+                  className={cn(
+                    "rounded-full border-2 px-3 py-1.5 text-xs font-semibold transition active:translate-x-[1px] active:translate-y-[1px]",
+                    preset === p.value
+                      ? "border-ink bg-accent text-ink shadow-ink-xs"
+                      : "border-border bg-surface text-muted shadow-nb-xs hover:text-fg",
+                  )}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </Field>
+
+          <Field label="Jenis">
+            <SlidingTabs
+              label="Jenis transaksi"
+              options={TYPE_FILTER_OPTIONS}
+              value={type}
+              onChange={setType}
+            />
+          </Field>
+
+          <Field label="Kategori">
+            <div className="flex flex-wrap gap-2">
+              {activeCategories.length === 0 ? (
+                <span className="text-xs text-muted">Semua kategori dipilih.</span>
+              ) : (
+                activeCategories.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => toggleCategory(c.id)}
+                    className="inline-flex items-center gap-1.5 rounded-full border-2 border-border bg-surface px-2.5 py-1 text-[11px] font-semibold text-muted shadow-nb-xs transition hover:text-fg active:translate-x-[1px] active:translate-y-[1px]"
+                  >
+                    {renderIcon(c.icon, "size-3")}
+                    {c.name}
+                  </button>
+                ))
+              )}
+            </div>
+          </Field>
+
+          <div className="grid grid-cols-2 gap-3.5">
+            <Field label="Nominal minimal" htmlFor="filter-min">
+              <Input
+                id="filter-min"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={minAmount}
+                onChange={(e) => setMinAmount(e.target.value)}
+                placeholder="0"
+              />
+            </Field>
+            <Field label="Nominal maksimal" htmlFor="filter-max">
+              <Input
+                id="filter-max"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                value={maxAmount}
+                onChange={(e) => setMaxAmount(e.target.value)}
+                placeholder="Tanpa batas"
+              />
+            </Field>
+          </div>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence initial={false}>
+        {lastDeleted ? (
+          <motion.div
+            key="undo-bar"
+            initial={{ opacity: 0, y: -8, height: 0 }}
+            animate={{ opacity: 1, y: 0, height: "auto" }}
+            exit={{ opacity: 0, y: -8, height: 0 }}
+            transition={{ duration: 0.24, ease: EASE_OUT }}
+            className="overflow-hidden"
+          >
+            <div
+              className="flex items-center justify-between gap-3 rounded-xl border-2 border-ink bg-accent px-3 py-2 text-xs font-semibold text-ink shadow-ink-sm"
+              role="status"
+            >
+              <span className="min-w-0 truncate">&quot;{lastDeleted.description}&quot; dihapus.</span>
+              <button
+                type="button"
+                onClick={undoDelete}
+                disabled={pending}
+                className="shrink-0 rounded-lg border-2 border-border bg-surface px-2.5 py-1 font-bold text-fg shadow-nb-xs transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
+              >
+                Urungkan
+              </button>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+      <AnimatePresence initial={false}>
+        {message ? (
+          <motion.p
+            key="list-message"
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="rounded-xl border-2 border-ink bg-block-green px-3 py-2 text-xs font-semibold text-ink shadow-ink-xs"
+            role="status"
+          >
+            {message}
+          </motion.p>
+        ) : null}
+        {error ? (
+          <motion.p
+            key="list-error"
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="rounded-xl border-2 border-ink bg-block-red px-3 py-2 text-xs font-semibold text-block-danger shadow-ink-xs"
+            role="alert"
+          >
+            {error}
+          </motion.p>
+        ) : null}
+      </AnimatePresence>
+
+      {groups.length === 0 ? (
+        transactions.length === 0 ? (
+          <EmptyState
+            icon={<Plus aria-hidden className="size-6" />}
+            title="Belum ada transaksi"
+            description="Catat pemasukan atau pengeluaran pertamamu supaya saldo mulai terlihat."
+            action={
+              <Link
+                href="/transaksi/baru"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-ink bg-accent px-5 text-sm font-bold text-ink shadow-ink-sm transition active:translate-x-[3px] active:translate-y-[3px] active:shadow-none"
+              >
+                Catat transaksi
+              </Link>
+            }
+          />
+        ) : (
+          <EmptyState
+            icon={<Search aria-hidden className="size-6" />}
+            title="Tidak ada transaksi yang cocok"
+            description="Coba ubah kata kunci, periode, atau filter yang dipilih."
+            action={
+              <Button variant="secondary" onClick={resetFilters}>
+                Atur ulang filter
+              </Button>
+            }
+          />
+        )
+      ) : (
+        <motion.div layout className="space-y-5">
+          {groups.map((group) => (
+            <motion.section
+              key={group.date}
+              layout
+              aria-label={`Transaksi ${formatDateID(group.date)}`}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.26, ease: EASE_OUT }}
+            >
+              <div className="mb-2.5 flex items-baseline justify-between gap-3 px-1">
+                <h2 className="text-xs font-bold tracking-wide text-muted uppercase">
+                  {formatDateID(group.date)}
+                </h2>
+                <span
+                  className={cn(
+                    "tabular text-[11px] font-medium",
+                    group.net > 0 ? "text-positive" : group.net < 0 ? "text-negative" : "text-muted",
+                  )}
+                >
+                  {group.net > 0 ? "+" : ""}
+                  {formatRupiah(group.net)}
+                </span>
+              </div>
+              <ul className="divide-y-2 divide-border overflow-hidden rounded-card border-2 border-border bg-surface shadow-nb">
+                {group.items.map((t) => {
+                  const signed =
+                    t.type === "income"
+                      ? `+${formatRupiah(t.amount)}`
+                      : t.type === "expense"
+                        ? `−${formatRupiah(t.amount)}`
+                        : formatRupiah(t.amount);
+                  return (
+                    <motion.li
+                      key={t.id}
+                      layout
+                      className="flex items-center gap-3 px-3.5 py-3"
+                    >
+                      <span
+                        className={cn(
+                          "grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink text-ink",
+                          t.type === "income"
+                            ? "bg-block-green"
+                            : t.type === "expense"
+                              ? "bg-block-pink"
+                              : "bg-block-blue",
+                        )}
+                        aria-hidden
+                      >
+                        {renderIcon(t.categoryIcon, "size-4")}
+                      </span>
+                      <Link
+                        href={`/transaksi/${t.id}`}
+                        className="min-w-0 flex-1 rounded-lg py-1"
+                        aria-label={`${t.type === "income" ? "Pemasukan" : t.type === "expense" ? "Pengeluaran" : "Transfer"}: ${t.description}, ${signed}`}
+                      >
+                        <span className="block truncate text-sm font-medium text-fg">{t.description}</span>
+                        <span className="mt-0.5 block truncate text-xs text-muted">
+                          {t.categoryName} · {t.walletName}
+                          {t.type === "transfer" && t.toWalletName ? ` → ${t.toWalletName}` : ""}
+                          {t.note ? ` · ${t.note}` : ""}
+                        </span>
+                      </Link>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <span
+                          className={cn(
+                            "tabular text-sm font-semibold",
+                            t.type === "income"
+                              ? "text-positive"
+                              : t.type === "expense"
+                                ? "text-negative"
+                                : "text-fg",
+                          )}
+                        >
+                          {signed}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          disabled={pending}
+                          onClick={() => setDeleteTarget(t)}
+                          aria-label={`Hapus transaksi ${t.description}`}
+                          className="min-h-11 px-2 text-[11px] font-semibold text-block-danger hover:bg-block-red hover:text-block-danger"
+                        >
+                          Hapus
+                        </Button>
+                      </div>
+                    </motion.li>
+                  );
+                })}
+              </ul>
+            </motion.section>
+          ))}
+        </motion.div>
+      )}
+
+      {pending ? (
+        <p className="text-center text-xs text-muted" role="status">
+          Menyimpan perubahan…
+        </p>
+      ) : null}
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Hapus transaksi ini?"
+        description={
+          deleteTarget ? (
+            <>
+              <span className="font-medium text-fg">{deleteTarget.description}</span> ({formatRupiah(deleteTarget.amount)})
+              akan dihapus dari riwayat. Kamu bisa mengurungkannya lewat tombol &quot;Urungkan&quot; setelah dihapus.
+            </>
+          ) : null
+        }
+        confirmLabel="Hapus"
+        destructive
+        pending={pending}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
+  );
+}

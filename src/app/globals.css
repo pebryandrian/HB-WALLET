@@ -1,26 +1,254 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* =============================================================================
+   HB Wallet — tema Neo-Brutalism (terang & gelap)
+   - Terang (default): latar krem `#fff6e0`, permukaan putih, garis tinta `#111`.
+   - Gelap (`[data-theme="dark"]`): cerminan tonal dari palet terang — latar &
+     kartu netral hitam-ke-abu `#101010`/`#1b1b1b`/`#272727`, sedangkan garis,
+     bayangan, dan teks memakai krem `#fff6e0` yang sama dengan latar tema
+     terang.
+   - Warna blok (kuning, pink, biru, hijau, oranye, merah) dan aksen identik di
+     kedua tema, selalu dengan tinta gelap (`text-ink`).
+   - Warna status (positif/negatif/warning/danger) memakai keluarga hue yang
+     sama dengan tema terang; hanya kecerahannya yang dinaikkan agar terbaca
+     di atas latar gelap.
+   - Bayangan offset keras tanpa blur (khas neo-brutalism).
+   ============================================================================= */
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@theme {
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  /* Semua `border` dan `divide-y` memakai garis 2px agar tegas. */
+  --default-border-width: 2px;
+
+  /* Skala warna brand */
+  --color-pink-50: #fff1f6;
+  --color-pink-100: #ffe2ec;
+  --color-pink-200: #ffc8dc;
+  --color-pink-300: #ffa3c2;
+  --color-pink-400: #ff86ae;
+  --color-pink-500: #f4679a;
+  --color-pink-600: #d94b80;
+  --color-pink-700: #b03766;
+
+  --color-blue-100: #e3f4ff;
+  --color-blue-200: #c4e8ff;
+  --color-blue-300: #8fd3ff;
+  --color-blue-400: #6bbdf7;
+  --color-blue-500: #3f9de0;
+  --color-blue-600: #2b7fba;
+  --color-blue-700: #1f618f;
+
+  --color-danger: var(--danger);
+
+  /* Blok warna neo-brutalism (sama di kedua tema) */
+  --color-block-yellow: #ffd233;
+  --color-block-pink: #ffa3c2;
+  --color-block-blue: #8fd3ff;
+  --color-block-green: #8ce99a;
+  --color-block-orange: #ffb067;
+  --color-block-red: #ff8a8a;
+  --color-ink: #111111;
+  --color-paper: #ffffff;
+  --color-block-fg: #111111;
+  --color-block-danger: #7f1d1d;
+
+  /* Bayangan offset keras tanpa blur (warna mengikuti --nb-shadow) */
+  --shadow-nb-xs: 2px 2px 0 0 var(--nb-shadow);
+  --shadow-nb-sm: 3px 3px 0 0 var(--nb-shadow);
+  --shadow-nb: 4px 4px 0 0 var(--nb-shadow);
+  --shadow-nb-lg: 6px 6px 0 0 var(--nb-shadow);
+
+  /* Bayangan tinta gelap tetap — untuk elemen di atas blok warna terang */
+  --shadow-ink-xs: 2px 2px 0 0 #111111;
+  --shadow-ink-sm: 3px 3px 0 0 #111111;
+  --shadow-ink: 4px 4px 0 0 #111111;
+  --shadow-ink-lg: 6px 6px 0 0 #111111;
+
+  --radius-card: 1.5rem;
+  --radius-xl2: 1.75rem;
+
+  --animate-fade-in: fade-in 0.18s ease-out;
+  --animate-sheet-up: sheet-up 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-pop: pop 0.18s ease-out;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes sheet-up {
+    from { transform: translateY(16px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  @keyframes pop {
+    0% { transform: scale(0.96); }
+    60% { transform: scale(1.02); }
+    100% { transform: scale(1); }
   }
 }
 
+/* Semantic tokens — mapped to CSS variables */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-2: var(--accent-2);
+  --color-accent-2-soft: var(--accent-2-soft);
+  --color-accent-2-fg: var(--accent-2-fg);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+}
+
+/* Tema terang neo-brutalism (default) */
+:root {
+  color-scheme: light;
+
+  --bg: #fff6e0;
+  --surface: #ffffff;
+  --surface-2: #f6ecd2;
+  --border: #111111;
+  --fg: #111111;
+  --muted: #4f4837;
+
+  /* Aksen 1 — kuning */
+  --accent: #ffd233;
+  --accent-soft: #fff0b8;
+  --accent-fg: #111111;
+
+  /* Aksen 2 — biru muda */
+  --accent-2: #8fd3ff;
+  --accent-2-soft: #dff3ff;
+  --accent-2-fg: #111111;
+
+  /* Semantik: pemasukan = hijau, pengeluaran = merah */
+  --positive: #166534;
+  --positive-soft: #d4f7dd;
+  --negative: #be123c;
+  --negative-soft: #ffd9df;
+  --warning: #92400e;
+  --warning-soft: #ffe8b0;
+  --danger: #b91c1c;
+
+  /* Tinta garis & bayangan keras */
+  --nb-shadow: #111111;
+  --grid-dot: rgba(17, 17, 17, 0.055);
+  --hero-dot: rgba(17, 17, 17, 0.14);
+}
+
+/* Tema gelap: cermin tonal tema terang. Permukaan memakai skala netral
+   hitam-ke-abu (tanpa rona coklat), tinta & garis tetap krem `#fff6e0`, dan
+   hue aksen/status sama dengan tema terang. Warna blok tidak berubah. */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #101010;
+  --surface: #1b1b1b;
+  --surface-2: #272727;
+  --border: #fff6e0;
+  --fg: #fff6e0;
+  --muted: #b8b3a8;
+
+  /* Aksen 1 — kuning (sama persis dengan tema terang) */
+  --accent: #ffd233;
+  --accent-soft: #463c17;
+  --accent-fg: #111111;
+
+  /* Aksen 2 — biru muda (sama persis dengan tema terang) */
+  --accent-2: #8fd3ff;
+  --accent-2-soft: #1d3a4d;
+  --accent-2-fg: #111111;
+
+  /* Semantik: hue sama dengan tema terang, lightness dinaikkan agar kontras */
+  --positive: #61d18a;
+  --positive-soft: #194328;
+  --negative: #eb708f;
+  --negative-soft: #4a1320;
+  --warning: #f0a04f;
+  --warning-soft: #4a3517;
+  --danger: #ee6767;
+
+  /* Garis, bayangan, dan pola memakai krem yang sama dengan latar tema terang */
+  --nb-shadow: #fff6e0;
+  --grid-dot: rgba(255, 246, 224, 0.055);
+  --hero-dot: rgba(17, 17, 17, 0.14);
+}
+
+/* Blok saldo utama: kuning dengan pola titik halus (terang di kedua tema) */
+.hero-gradient {
+  background-color: var(--accent);
+  background-image: radial-gradient(var(--hero-dot) 1.5px, transparent 1.5px);
+  background-size: 12px 12px;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  background: var(--bg);
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 0;
+  min-height: 100dvh;
+  overscroll-behavior-y: none;
+}
+
+/* Numbers: tabular so columns line up */
+.tabular {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+button,
+a[role="button"],
+[role="tab"],
+input[type="checkbox"],
+input[type="radio"] {
+  touch-action: manipulation;
+}
+
+/* Ditempatkan di layer base agar utility `focus:outline-none` / `outline-*`
+   milik komponen tetap bisa menimpa outline bawaan ini. */
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--fg);
+    outline-offset: 2px;
+    border-radius: 0.75rem;
+  }
+}
+
+::selection {
+  background: var(--accent);
+  color: #111111;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Safe area (iOS notch / home indicator) */
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0px);
+}
+.pt-safe {
+  padding-top: max(env(safe-area-inset-top), 0px);
 }

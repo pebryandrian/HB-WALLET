@@ -1,36 +1,506 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# HB Wallet
 
-## Getting Started
+Aplikasi kelola keuangan pribadi berbahasa Indonesia untuk orang yang merasa
+**"gak boros tapi uang selalu habis"**. Fokus: catat dalam ≤3 ketukan, atur
+budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 
-First, run the development server:
+- **Platform**: Progressive Web App (bisa di-install di Android, iPhone, laptop)
+- **Stack**: Next.js 16 (App Router, Turbopack) · TypeScript · Tailwind CSS v4 ·
+  Supabase (Postgres + Auth + RLS) · Recharts · Zod
+- **Tema**: khusus gelap (`#0D0F13`), tanpa tema terang. Dua aksen: **pink**
+  (`#f48fb1`) dan **biru** (`#7fb3f5`).
+- **Mata uang**: Rupiah, integer (tanpa desimal), format `Rp 1.250.000`.
+
+---
+
+## Status: Tahap 1–5 — Fondasi sampai Laporan
+
+| Sudah ada | Keterangan |
+|---|---|
+| Skema database + RLS | `supabase/migrations/*.sql` |
+| Seed kategori bawaan | Trigger saat user mendaftar |
+| Autentikasi | Email + password, Google OAuth, lupa password |
+| Sesi server | `getCurrentUser()` dengan `await connection()` |
+| Logika keuangan | Saldo, budget, sisa harian, periode gajian — **teruji unit** |
+| **Dompet** | CRUD + arsip, saldo dihitung otomatis, dukung saldo minus |
+| **Kategori** | CRUD + arsip, pemilih ikon, pisah pengeluaran/pemasukan |
+| **Onboarding** | Wizard 3 langkah: dompet → kategori → budget |
+| **Transaksi** | Catat/ubah/detail, riwayat + cari + filter, soft delete + undo |
+| **Budget** | Total & per kategori, rollover, progress berwarna |
+| **Dashboard** | Saldo, sisa budget, transaksi terakhir, breakdown kategori |
+| **Statistik** | Ringkasan, tren harian, perbandingan periode, kebocoran kecil |
+| **Pengaturan** | Profil, tanggal gajian, tema, ubah password, keluar |
+| Tema & komponen UI | Terang & gelap (Neo-Brutalism), Button, Field, Card, ProgressBar, MoneyInput, OptionPicker, DatePicker |
+| **Berulang** | Aturan berulang: tambah/ubah/jeda/hapus, jalankan yang jatuh tempo (`/berulang`) |
+| **Ekspor CSV** | Tombol CSV di halaman Transaksi, mengikuti filter aktif, aman untuk Excel |
+| **Antrean offline + PWA** | Service worker (`public/sw.js`), halaman `/offline`, transaksi offline tersimpan lokal lalu dikirim otomatis (idempoten via `client_id`) |
+| **Notifikasi in-app** | Lonceng di header + halaman `/notifikasi`: peringatan budget 80%/100%, pengingat tagihan rutin, tandai dibaca, hapus |
+| **Tujuan tabungan** | Halaman `/tujuan`: target, tenggat opsional, dompet terkait, tambah setoran, progres, saran tabungan bulanan, arsip |
+| **Utang & piutang** | Halaman `/utang`: catat utang/piutang, jatuh tempo, catatan, tandai lunas, ringkasan total |
+| **Berbagi budget (viewer + editor)** | Kode undangan sekali pakai di Pengaturan (role Hanya lihat / Bisa mengubah); pemilik bisa mengganti role anggota; `/budget` menampilkan "Budget bersama" dan editor bisa mengubah batas budget pemilik |
+| **Impor CSV** | Halaman `/impor`: file/paste CSV (format ekspor HB Wallet atau bank/e-wallet), petakan kolom, pratinjau baris + error/duplikat, impor batch idempoten, riwayat di `imports` |
+| **Notifikasi push (PWA)** | Web Push (RFC 8291 + VAPID) di Pengaturan: aktif/nonaktif per perangkat, preferensi budget/tagihan, tombol kirim tes; service worker menampilkan & membuka tautan notifikasi |
+| **Bungkus native (Capacitor)** | Proyek Android & iOS di `android/` + `ios/` (WebView memuat server Next.js produksi), deep link OAuth `app.hbwallet.mobile://auth/callback`, ikon native, tombol kembali Android |
+
+Semua fitur inti, tabel di skema, dan pembungkus native sudah tersedia. Langkah berikutnya: deploy
+produksi + uji di perangkat Android/iPhone.
+
+Catatan migrasi:
+- `supabase/migrations/0009_goal_saved_amount.sql` menambah kolom `goals.saved_amount` untuk
+  fitur setoran (aplikasi tetap bisa dibuka sebelum migrasi ini diterapkan, tetapi setoran
+  belum bisa disimpan).
+- `supabase/migrations/0010_budget_sharing.sql` menambah tabel `budget_invites` + RPC berbagi
+  budget (kode undangan, daftar anggota, data progres read-only lewat `get_shared_budget_data`).
+  Sebelum migrasi ini diterapkan, bagian Berbagi budget di Pengaturan hanya menampilkan pesan
+  untuk menerapkannya dan halaman lain tetap berjalan normal.
+- Impor CSV memakai tabel `imports` yang sudah ada sejak 0001 (tidak butuh migrasi baru).
+- `supabase/migrations/0011_push_subscriptions.sql` menambah tabel `push_subscriptions`
+  (langganan Web Push per perangkat + preferensi budget/tagihan). Tanpa migrasi ini, kartu
+  Notifikasi push menampilkan pesan untuk menerapkannya.
+- `supabase/migrations/0012_budget_sharing_editor.sql` menambah role `editor` untuk berbagi budget:
+  kolom `budget_invites.role`, pemilik bisa mengganti role anggota (grant UPDATE kolom `role` +
+  policy), serta RPC `save_shared_budget` / `delete_shared_budget` (editor hanya bisa mengubah
+  batas budget total & per kategori milik pemilik). Tanpa migrasi ini, fitur tetap jalan sebagai
+  versi viewer (0010) dan Pengaturan menampilkan petunjuk untuk menerapkannya.
+- Notifikasi push juga butuh tiga variabel environment (lihat `.env.example`):
+  `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, dan `VAPID_SUBJECT`. Buat pasangan
+  kuncinya dengan `node scripts/generate-vapid-keys.mjs`. Tanpa kunci ini, tombol Aktifkan
+  menampilkan "Belum dikonfigurasi".
+
+---
+
+## Prasyarat
+
+- Node.js **22+** (dites di Node 26)
+- npm 10+
+- Akun [Supabase](https://supabase.com)
+
+---
+
+## 1. Setup lokal
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cd hb-wallet
+npm install
+cp .env.example .env.local   # lalu isi nilainya
+npm run dev                  # http://localhost:3200
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Isi `.env.local`:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Variabel | Wajib | Keterangan |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | ya | Project Settings → API → Project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | ya | Project Settings → API → Publishable key (anon key lama juga bisa) |
+| `NEXT_PUBLIC_SITE_URL` | ya | `http://localhost:3200` saat lokal; URL produksi saat deploy |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Tanpa dua variabel Supabase, aplikasi akan error saat pertama kali membaca sesi.
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+## 2. Migrasi database
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Jalankan **berurutan** di Dashboard Supabase → **SQL Editor**:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. `supabase/migrations/0001_schema.sql` — tabel, constraint, index, trigger `updated_at`
+2. `supabase/migrations/0002_rls.sql` — Row Level Security per user + trigger kepemilikan dompet/kategori
+3. `supabase/migrations/0003_seed_categories.sql` — profil + kategori bawaan tiap user baru
+4. `supabase/migrations/0004_recurring.sql` — fungsi transaksi berulang + (opsional) `pg_cron`
+5. `supabase/migrations/0005_harden_functions.sql` — cabut akses `anon` ke fungsi internal & tabel (wajib)
+6. `supabase/migrations/0006_transaction_description.sql` — kolom deskripsi transaksi
+7. `supabase/migrations/0007_fix_recurring_conflict.sql` — perbaikan konflik aturan berulang
+8. `supabase/migrations/0008_recurring_fields.sql` — salin deskripsi & catatan di penjalan berulang
+9. `supabase/migrations/0009_goal_saved_amount.sql` — kolom `saved_amount` untuk setoran tujuan tabungan
+10. `supabase/migrations/0010_budget_sharing.sql` — berbagi budget (viewer): `budget_invites` + RPC kode undangan & progres read-only
+11. `supabase/migrations/0011_push_subscriptions.sql` — langganan Web Push per perangkat (`push_subscriptions`) + preferensi budget/tagihan
+12. `supabase/migrations/0012_budget_sharing_editor.sql` — role `editor` berbagi budget: role pada kode undangan, ganti role anggota, RPC `save_shared_budget` / `delete_shared_budget`
 
-## Deploy on Vercel
+Alternatif bila memakai Supabase CLI:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+supabase link --project-ref <PROJECT_REF>
+supabase db push
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Catatan:
+- Tabel fase berikutnya (`goals`, `debts`, `budget_members`, `imports`) sudah
+  dibuat sekarang supaya struktur data siap; semuanya sudah ber-UI lewat migrasi 0009/0010
+  dan halaman `/tujuan`, `/utang`, berbagi budget di Pengaturan, serta `/impor`.
+- Semua nominal memakai `bigint` (rupiah bulat). Saldo **tidak** disimpan;
+  dihitung dari saldo awal + arus transaksi supaya tidak mungkin tidak sinkron.
+- Hapus transaksi memakai soft delete (`deleted_at`) agar bisa di-undo.
+
+### Konvensi "bulan keuangan" (penting)
+
+Periode berlabel **M** = `[tanggal gajian bulan M-1]` s/d `[sehari sebelum gajian M]`.
+
+Contoh gajian tanggal 25 → label **Januari 2026** = **25 Des 2025 – 24 Jan 2026**.
+`budgets.month` menyimpan tanggal 1 bulan label (`2026-01-01` untuk contoh ini).
+Gajian tanggal 1 = bulan kalender biasa. Logika ini hidup di
+`src/lib/finance/period.ts` dan diuji di `tests/daily-safe.test.ts`.
+
+---
+
+## 3. Konfigurasi Auth Supabase
+
+**Authentication → Providers**
+- **Email**: aktif. Untuk uji cepat, matikan *Confirm email* (masuk langsung setelah daftar).
+- **Google**: aktifkan, isi Client ID/Secret dari Google Cloud Console.
+  - Authorized redirect URI:
+    `https://<project-ref>.supabase.co/auth/v1/callback`
+
+**Authentication → URL Configuration**
+- *Site URL*: `http://localhost:3200` (lokal) / URL Vercel (produksi)
+- *Redirect URLs*: tambahkan
+  - `http://localhost:3200/auth/callback`
+  - `https://<domain-produksi>/auth/callback`
+
+---
+
+## 4. Perintah
+
+| Perintah | Fungsi |
+|---|---|
+| `npm run dev` | Server pengembangan |
+| `npm run build` | Build produksi |
+| `npm start` | Jalankan hasil build |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm test` | Unit test (Vitest) |
+| `npm run test:watch` | Vitest mode watch |
+| `npm run icons` | Regenerasi ikon PWA di `public/icons/` |
+
+---
+
+## 5. Struktur folder
+
+```
+hb-wallet/
+├── supabase/migrations/        # SQL: skema, RLS, seed, transaksi berulang
+├── scripts/generate-icons.mjs  # generator ikon PWA (tanpa dependensi)
+├── public/icons/               # ikon PWA 192/512 + maskable
+├── public/sw.js                # service worker (cache app shell + fallback offline)
+├── src/
+│   ├── app/
+│   │   ├── layout.tsx          # tema, font, metadata, manifest
+│   │   ├── page.tsx            # redirect ke /dashboard atau /masuk
+│   │   ├── manifest.ts         # web app manifest
+│   │   ├── offline/            # halaman cadangan saat offline
+│   │   ├── (auth)/             # masuk, daftar, lupa-password
+│   │   ├── (app)/              # guard login + AppShell + OfflineBar
+│   │   │   └── dashboard/
+│   │   ├── onboarding/
+│   │   └── auth/callback/      # penukaran code OAuth
+│   ├── components/
+│   │   ├── auth/  layout/  offline/  ui/
+│   ├── lib/
+│   │   ├── auth/               # Server Actions + aturan redirect
+│   │   ├── finance/            # period, balances, budget, daily-safe, format, csv, recurring
+│   │   ├── offline/            # antrean transaksi offline (localStorage + sinkronisasi)
+│   │   ├── supabase/           # client browser, server, proxy
+│   │   ├── env.ts  validation.ts (Zod)  cn.ts  fonts.ts
+│   ├── proxy.ts                # refresh sesi Supabase (Next 16: proxy, bukan middleware)
+│   └── types/db.ts             # tipe tabel Supabase
+└── tests/                      # unit test logika keuangan, offline, CSV, berulang
+```
+
+---
+
+## 6. Deploy ke Vercel
+
+1. Push repo ke GitHub, lalu **Import Project** di Vercel.
+2. Framework terdeteksi otomatis (Next.js). Build: `npm run build`.
+3. Environment Variables (Production & Preview):
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+   - `NEXT_PUBLIC_SITE_URL` = `https://<domain-vercel>`
+4. Deploy, lalu tambahkan `https://<domain-vercel>/auth/callback` ke
+   *Supabase → Authentication → URL Configuration → Redirect URLs* dan
+   perbarui *Site URL*.
+5. Pemasangan PWA:
+   - Android (Chrome): menu → **Install app**
+   - iPhone (Safari): **Share** → **Add to Home Screen**
+   - Laptop (Chrome/Edge): ikon install di address bar
+
+### Bungkus native dengan Capacitor (Android & iOS)
+
+Aplikasi native memakai WebView Capacitor yang **memuat server Next.js yang sudah di-deploy**
+(server actions, cookie sesi Supabase, service worker, dan Web Push tetap berjalan seperti di
+browser).
+
+1. Deploy web terlebih dahulu ke URL HTTPS (mis. `https://<domain-vercel>`), lalu
+   `npx cap sync` dengan URL itu:
+   ```bash
+   CAPACITOR_SERVER_URL=https://<domain-vercel> npm run cap:sync
+   ```
+   (Di PowerShell: `$env:CAPACITOR_SERVER_URL='https://<domain-vercel>'; npm run cap:sync`.)
+   Tanpa `CAPACITOR_SERVER_URL`, WebView memuat `cap-web/` (placeholder) — tidak untuk produksi.
+2. Supabase → **Authentication → URL Configuration → Redirect URLs**: tambahkan
+   `app.hbwallet.mobile://auth/callback` (dipakai login Google di aplikasi native).
+3. Android: butuh **Android Studio** (JDK 21 + Android SDK 37). Jalankan `npm run cap:android`,
+   lalu **Run** ke emulator/HP atau **Build → Generate Signed App Bundle / APK** untuk Play Store.
+4. iOS (butuh macOS + Xcode): jalankan `npm run cap:ios`, pilih signing team, lalu Run/Archive
+   ke App Store Connect.
+5. Perangkat lunak build native ada di `android/` dan `ios/` (tanpa file generated — di-ignore
+   oleh `.gitignore` masing-masing). Ikon native dihasilkan oleh `npm run native:icons`
+   (dipanggil otomatis oleh `cap:sync`).
+
+Catatan native:
+- **Login Google** di aplikasi native memakai Browser plugin (Custom Tab /
+  SFSafariViewController) dan dikembalikan lewat deep link
+  `app.hbwallet.mobile://auth/callback` → `/auth/native-callback` (tukar `code` jadi sesi
+  cookie). Login email/password berjalan langsung di WebView.
+- **Tombol kembali Android** kembali ke halaman sebelumnya; di halaman awal menekan dua kali
+  dalam 2 detik akan meminimalkan aplikasi.
+- **Notifikasi push** di aplikasi native belum aktif (WebView tidak bisa Web Push; perlu
+  plugin FCM/APNs). Kartu Notifikasi push di Pengaturan menampilkan penjelasan ini; gunakan
+  versi PWA di browser untuk push.
+
+---
+
+### PWA & mode offline
+
+- **Service worker** (`public/sw.js`) didaftarkan di produksi (`ServiceWorkerRegister`
+  di layout `(app)`):
+  - navigasi halaman memakai *network-first*; salinan HTML rute aplikasi disimpan
+    di cache `hb-wallet-pages-*` dan dipakai saat offline (fallback `/offline`);
+  - aset statis (`/_next/static`, ikon, manifest) memakai *stale-while-revalidate*;
+  - request non-GET (server action), `/api`, `/auth`, dan payload RSC tidak pernah di-cache.
+- **Antrean offline** (`src/lib/offline/queue.ts`): transaksi yang dicatat saat offline
+  disimpan di `localStorage` (`hb-offline-queue`) bersama `client_id` UUID. Saat online
+  kembali, antrean dikirim berurutan lewat `createTransaction`; server idempoten terhadap
+  `client_id` sehingga pengiriman ganda tidak mencatat transaksi dua kali.
+- **UI**: `OfflineBar` di layout `(app)` menampilkan status offline, jumlah antrean,
+  tombol kirim sekarang, serta daftar item dengan aksi kirim ulang/hapus. Form transaksi
+  menampilkan tombol **Simpan offline** saat offline.
+- **Keluar akun** menghapus antrean lokal dan salinan halaman di cache service worker.
+- Saat pengembangan (`npm run dev`) service worker tidak didaftarkan agar tidak mengganggu HMR;
+  uji offline dengan `npm run build && npm start`.
+
+---
+
+## 7. Model data
+
+Ringkas (detail di `0001_schema.sql`):
+
+- `profiles` (1:1 `auth.users`) → nama, tanggal mulai bulan keuangan (`month_start_day`),
+  tema pilihan (`theme` + `meta.themeChosen`)
+- `wallets` → `cash | bank | ewallet | credit_card | paylater`
+- `categories` → tipe `expense | income`, ikon, arsip, kata kunci untuk insight
+- `transactions` → `expense | income | transfer`, `client_id` unik (idempoten offline),
+  `deleted_at` (undo), `recurring_id`
+- `budgets` → per kategori atau total (`category_id` null), per bulan label, `rollover`
+- `recurring_rules` → template JSONB + frekuensi + `next_run`
+- `notifications` → ambang budget 80%/100% & pengingat tagihan (unique per `key`)
+- Siap fase lanjut: `goals` (+ `saved_amount` dari 0009), `debts`, `budget_members`, `imports`
+
+Semua tabel dilindungi RLS dengan `user_id = auth.uid()`. Tabel `profiles`
+memakai `id = auth.uid()`.
+
+---
+
+## 8. Unit test
+
+```
+tests/balances.test.ts           # saldo dompet, transfer netral, saldo arsip
+tests/budget.test.ts             # progres budget, rollover, ambang 80/100
+tests/daily-safe.test.ts         # periode gajian, hari tersisa, jatah harian
+tests/format.test.ts             # format Rupiah, ringkas, tanda
+tests/filters-analytics.test.ts  # filter transaksi, ringkasan, tren
+tests/range.test.ts              # jendela periode statistik
+tests/validation.test.ts         # skema Zod transaksi/budget/dompet/berulang
+tests/offline-queue.test.ts      # antrean offline: simpan, sinkronisasi, idempotensi client_id
+tests/csv.test.ts                # ekspor CSV aman Excel + proteksi formula
+tests/recurring.test.ts          # tanggal berikutnya aturan berulang
+tests/calendar.test.ts           # grid kalender pemilih tanggal
+tests/notifications.test.ts      # kandidat notifikasi budget & tagihan rutin + format
+tests/notification-actions.test.ts  # generate, tandai dibaca, hapus, hitung belum dibaca
+tests/goals-debts.test.ts        # progres tujuan tabungan, tenggat, ringkasan utang/piutang
+tests/goals-debts-actions.test.ts  # CRUD + setoran tujuan & utang/piutang, isolasi antar pengguna
+tests/budget-sharing.test.ts     # kode undangan, label kedaluwarsa, peran viewer/editor, model progres budget bersama (rollover)
+tests/budget-sharing-actions.test.ts  # kode undangan, redeem/keluar, anggota, ganti role, editor ubah/hapus batas budget, fallback migrasi
+tests/csv-import.test.ts         # parser CSV, pemetaan kolom, tanggal/nominal fleksibel, rencana impor
+tests/csv-import-actions.test.ts # impor batch idempoten, buat dompet/kategori, riwayat, isolasi pengguna
+tests/web-push.test.ts           # enkripsi RFC 8291 (vektor resmi + round-trip), VAPID ES256, kirim/kirim-ulang langganan
+tests/native-platform.test.ts    # deep link native: parse callback OAuth, route internal, app id
+tests/transaction-actions.test.ts, finance-actions.test.ts, profile-actions.test.ts, recurring-actions.test.ts, errors.test.ts, wallets.test.ts
+```
+
+Jalankan dengan `npm test`. Catatan: tanggal diuji memakai **tanggal murni**
+(tengah malam UTC, dibaca via helper `parseISODate`/`toISODate`) agar hasil
+tidak bergantung pada zona waktu mesin.
+
+---
+
+### PWA & mode offline
+
+- **Service worker** (`public/sw.js`) didaftarkan di produksi (`ServiceWorkerRegister`
+  di layout `(app)`):
+  - navigasi halaman memakai *network-first*; salinan HTML rute aplikasi disimpan
+    di cache `hb-wallet-pages-*` dan dipakai saat offline (fallback `/offline`);
+  - aset statis (`/_next/static`, ikon, manifest) memakai *stale-while-revalidate*;
+  - request non-GET (server action), `/api`, `/auth`, dan payload RSC tidak pernah di-cache.
+- **Antrean offline** (`src/lib/offline/queue.ts`): transaksi yang dicatat saat offline
+  disimpan di `localStorage` (`hb-offline-queue`) bersama `client_id` UUID. Saat online
+  kembali, antrean dikirim berurutan lewat `createTransaction`; server idempoten terhadap
+  `client_id` sehingga pengiriman ganda tidak mencatat transaksi dua kali.
+- **UI**: `OfflineBar` di layout `(app)` menampilkan status offline, jumlah antrean,
+  tombol kirim sekarang, serta daftar item dengan aksi kirim ulang/hapus. Form transaksi
+  menampilkan tombol **Simpan offline** saat offline.
+- **Keluar akun** menghapus antrean lokal dan salinan halaman di cache service worker.
+- Saat pengembangan (`npm run dev`) service worker tidak didaftarkan agar tidak mengganggu HMR;
+  uji offline dengan `npm run build && npm start`.
+
+### Notifikasi in-app
+
+- **Sumber notifikasi** (`src/lib/notifications/rules.ts`, `generate.ts`): tiap kali transaksi
+  berubah (buat/ubah/hapus/undo) dan tiap halaman `/notifikasi` dibuka, aplikasi memeriksa:
+  - ambang budget periode berjalan (80% = waspada, 100% = habis; termasuk rollover) untuk
+    budget total & per kategori — memakai `detectThresholdCrossings`, `thresholdMessage`,
+    `thresholdNotificationKey` di `src/lib/finance/budget.ts`;
+  - aturan berulang aktif yang jatuh tempo dalam `remind_days_before` hari (key sama dengan
+    fungsi SQL `enqueue_recurring_reminders` supaya tidak dobel).
+- **Idempoten**: `key` unik per pengguna (`unique (user_id, key)`), kandidat yang sudah ada
+  dilewati; balapan insert ditangani kode `23505`.
+- **UI**: lonceng di setiap `PageHeader` dengan lencana jumlah belum dibaca (dari layout
+  `(app)` lewat `NotificationCountProvider`), halaman `/notifikasi` berisi ringkasan,
+  tombol **Tandai semua dibaca**, **Periksa lagi**, dan daftar kartu notifikasi (jenis,
+  judul, isi, waktu relatif, tautan **Lihat**, **Tandai dibaca**, **Hapus**).
+- Aksi server ada di `src/lib/notifications/actions.ts`; semua dibatasi RLS + filter
+  `user_id` sehingga hanya notifikasi milik sendiri yang bisa diubah/dihapus.
+
+### Tujuan tabungan & utang/piutang
+
+- **Tujuan tabungan (`/tujuan`)**: target nominal, tenggat opsional (`DatePicker`), dompet
+  terkait opsional (`OptionPicker`), setoran tambah/kurangi (`saved_amount` dibatasi 0..target),
+  bilah progres, status (Berjalan / Hampir / Tercapai), saran tabungan per bulan, arsip & hapus.
+  Logika murni di `src/lib/finance/goals.ts`, aksi di `src/lib/goals/actions.ts`.
+- **Utang & piutang (`/utang`)**: jenis (Saya berutang / Orang berutang), nama pihak, nominal,
+  jatuh tempo opsional, catatan, tandai lunas/belum, hapus, ringkasan total utang/piutang/selisih.
+  Logika murni di `src/lib/finance/debts.ts`, aksi di `src/lib/debts/actions.ts`.
+- Kedua halaman memakai ulang pola kartu + `Collapsible`, ikon blok warna, `MoneyInput`,
+  `DatePicker`, dan `OptionPicker`; tautan ada di menu Pengaturan dan keduanya masuk rute
+  terlindungi (`proxy.ts`) serta daftar cache offline (`public/sw.js`).
+
+### Berbagi budget (viewer & editor)
+
+- **Pengaturan → Berbagi budget**: pemilik membuat kode undangan **sekali pakai** (8 karakter
+  tanpa huruf mirip `I/O/0/1`, berlaku 7 hari, maksimal 5 kode aktif) dengan pilihan role:
+  **Hanya lihat** (`viewer`, default) atau **Bisa mengubah** (`editor`). Pemilik bisa menyalin
+  kode, mencabut kode yang belum dipakai, melihat daftar anggota, **mengganti role anggota**
+  lewat dropdown (Hanya lihat / Bisa mengubah), dan mencabut aksesnya.
+- **Gabung lewat kode**: pengguna lain memasukkan kode di bagian "Punya kode undangan?" →
+  menjadi anggota `budget_members` dengan role sesuai kode undangan. Kode tidak valid/terpakai/
+  kedaluwarsa/milik sendiri/sudah jadi anggota diberi pesan masing-masing. Anggota bisa **Keluar**
+  sendiri.
+- **`/budget` → bagian "Budget bersama"**: kartu per pemilik (nama panggilan, periode, budget total
+  + per kategori, rollover, status) memakai `computeBudgetsWithRollover` yang sama. Navigasi bulan
+  (`?month=YYYY-MM-01`) berlaku untuk budget sendiri dan budget bersama.
+  - **Hanya lihat** (`viewer`): read-only, tanpa tombol ubah.
+  - **Bisa mengubah** (`editor`): badge hijau "Bisa mengubah" + tombol **Ubah budget total**,
+    **Ubah batas** (per kategori), dan **Hapus batas** (per kategori). Editor **tidak** bisa
+    membuat/menghapus transaksi, dompet, atau kategori milik pemilik.
+- **Privasi & batas akses**: RLS tabel `budgets`, `transactions`, `categories` tidak diubah.
+  Anggota membaca progres lewat RPC `SECURITY DEFINER` `get_shared_budget_data` (agregat
+  pengeluaran per kategori saja — transaksi mentah tidak pernah dikirim). Perubahan batas budget
+  oleh editor hanya lewat RPC `save_shared_budget` / `delete_shared_budget` yang memverifikasi
+  `role = 'editor'`, memvalidasi nominal (Rp1.000–Rp1 triliun), bulan (tanggal 1), dan kategori
+  (harus kategori pengeluaran aktif milik pemilik). Budget total tidak bisa dihapus lewat RPC.
+  Perubahan role anggota hanya oleh pemilik (policy `budget_members_update_owner` + grant UPDATE
+  khusus kolom `role`). Nama pemilik diambil dari `profiles.full_name` (email tidak pernah dibuka).
+  `budget_invites` tanpa policy untuk `authenticated`; semua akses lewat RPC yang dibatasi `auth.uid()`.
+- Migrasi: `supabase/migrations/0010_budget_sharing.sql` (tabel `budget_invites`, policy
+  `budget_members_delete_member`, RPC `create_budget_invite`, `list_budget_invites`,
+  `revoke_budget_invite`, `redeem_budget_invite`, `list_budget_members`,
+  `list_shared_budget_owners`, `get_shared_budget_data`) dan
+  `supabase/migrations/0012_budget_sharing_editor.sql` (kolom `budget_invites.role`, policy +
+  grant update role anggota, RPC `create_budget_invite(text)` / `list_budget_invites()` versi
+  role, `save_shared_budget`, `delete_shared_budget`). Sebelum 0010 diterapkan, Pengaturan
+  menampilkan pesan untuk menerapkannya dan `/budget` tanpa bagian budget bersama; sebelum 0012
+  diterapkan, fitur tetap jalan sebagai versi viewer.
+- Logika murni di `src/lib/finance/sharing.ts` (`roleLabel`, `canEditSharedBudget`,
+  `sharedBudgetSaveMessage`), aksi di `src/lib/budgets/sharing-actions.ts`
+  (`setMemberRole`, `saveSharedBudget`, `deleteSharedBudget`), loader di
+  `src/lib/data/budget-sharing.ts` (`editorAvailable`), UI di
+  `src/components/settings/budget-sharing-manager.tsx` dan
+  `src/components/budget/shared-budgets.tsx`.
+
+### Impor CSV (`/impor`)
+
+- **Sumber**: file CSV (maksimal 512 KB) atau tempel isi CSV. Format ekspor HB Wallet
+  (`Tanggal, Jenis, Deskripsi, Kategori, Dompet, Dompet Tujuan, Catatan, Nominal`) langsung
+  dikenali otomatis; CSV bank/e-wallet dipetakan manual per kolom (Tanggal, Nominal, Dompet
+  wajib; Jenis/Deskripsi/Kategori/Dompet Tujuan/Catatan opsional).
+- **Pratinjau dulu**: tidak ada yang tersimpan sebelum tombol **Impor** diklik. Setiap baris
+  divalidasi (tanggal `YYYY-MM-DD` / `DD/MM/YYYY` / `27 Des 2026`, nominal `25000` / `Rp 25.000`
+  / `25.000,50`, jenis Pengeluaran/Pemasukan/Transfer), baris bermasalah dan duplikat di dalam
+  CSV ditandai dan dilewati. Dompet/kategori yang belum ada ditawarkan untuk dibuat otomatis
+  (dompet baru bertipe `cash`, kategori baru ikon `tag`); dompet/kategori yang diarsipkan ditolak.
+- **Aman & idempoten**: server mem-parse ulang CSV dan menyusun rencana sendiri
+  (`planImport`), memvalidasi tiap baris dengan `transactionSchema` + kepemilikan dompet/kategori,
+  lalu menyisipkan batch (200 baris per batch) dengan `client_id` deterministik (SHA-256 dari
+  pengguna + isi baris + urutan kemunculan). Mengimpor file yang sama dua kali tidak menggandakan
+  transaksi; baris identik yang memang muncul dua kali di CSV tetap diimpor dua kali.
+- **Riwayat**: setiap impor (berhasil/gagal) dicatat di tabel `imports` (`source = 'csv'`,
+  `status`, ringkasan di `raw`); 10 riwayat terakhir tampil di halaman.
+- **Integrasi**: tautan **Impor CSV** di menu Pengaturan, rute `/impor` dilindungi di
+  `src/proxy.ts` dan masuk daftar cache offline `public/sw.js`. Logika murni di
+  `src/lib/finance/import.ts`, aksi di `src/lib/imports/actions.ts`, loader di
+  `src/lib/data/imports.ts`, komponen di `src/components/imports/import-manager.tsx`.
+
+### Notifikasi push (Web Push / PWA)
+
+- **Cara pakai**: Pengaturan → **Notifikasi push (perangkat ini)** → **Aktifkan** (minta izin
+  browser, daftar ke service worker `/sw.js`, simpan langganan ke server). Setelah aktif ada
+  sakelar jenis notifikasi per perangkat (**Peringatan budget**, **Tagihan rutin**) dan tombol
+  **Kirim notifikasi tes**. **Nonaktifkan** menghapus langganan di server dan unsubscribe browser.
+- **Pengiriman**: setiap kali `generateNotifications` membuat notifikasi in-app baru (ambang
+  budget 80%/100% dan pengingat aturan berulang — dari transaksi, impor, halaman Notifikasi,
+  maupun tombol "Periksa lagi"), notifikasi yang benar-benar baru juga dikirim sebagai Web Push
+  ke semua perangkat pengguna yang berlangganan dan masih menginginkan jenisnya. Notifikasi yang
+  sudah ada (key sama) tidak dikirim ulang. Pengiriman best-effort: gagal push tidak pernah
+  menggagalkan penyimpanan transaksi/impor. Langganan yang mati (HTTP 404/410) dihapus otomatis.
+- **Implementasi tanpa dependency**: `src/lib/notifications/web-push.ts` memakai WebCrypto Node —
+  enkripsi payload `aes128gcm` (RFC 8291; ECDH P-256 + HKDF-SHA-256 + AES-128-GCM) dan header
+  `Authorization: vapid t=..., k=...` (ES256, RFC 8292). Diuji dengan vektor resmi RFC 8291
+  Appendix A plus round-trip dekripsi di `tests/web-push.test.ts`. `src/lib/notifications/push.ts`
+  berisi helper bersama (validasi langganan, payload, preferensi).
+- **Service worker** (`public/sw.js`, versi cache `v2`): event `push` menampilkan notifikasi OS
+  (ikon, tag, getaran), `notificationclick` memfokuskan tab aplikasi yang terbuka atau membuka
+  jendela baru ke path internal dari payload (URL eksternal/protocol-relative ditolak → `/notifikasi`).
+- **Keamanan**: `normalizePushSubscription` hanya menerima endpoint HTTPS dari layanan push yang
+  dikenal (FCM, Mozilla, Apple, Windows WNS) sehingga server tidak bisa dipakai sebagai proxy
+  POST ke host sembarang; `sendWebPush` memeriksa ulang hal yang sama. Tabel `push_subscriptions`
+  memakai RLS `user_id = auth.uid()` (select/insert/update/delete milik sendiri) dan `anon`
+  dicabut. Kunci privat VAPID hanya di server (`VAPID_PRIVATE_KEY`, tanpa prefix `NEXT_PUBLIC_`).
+- **Batasan**: Web Push butuh HTTPS (atau localhost) dan service worker hanya didaftarkan di
+  build produksi, jadi di `npm run dev` kartu menampilkan "Aktif setelah build produksi" — uji
+  dengan `npm run build && npm start`. Tanpa kunci VAPID, kartu menampilkan "Belum dikonfigurasi".
+- **Integrasi**: komponen `src/components/notifications/push-settings.tsx` + hook
+  `use-push-settings.ts` dirender di `SettingsView`; aksi server di
+  `src/lib/notifications/push-actions.ts`; generator kunci `scripts/generate-vapid-keys.mjs`.
+
+---
+
+## 9. Rencana tahap berikutnya
+
+1. ~~**Dompet & kategori** — CRUD + saldo otomatis~~ ✅ selesai
+2. ~~**Transaksi** — form cepat, riwayat/filter/cari, edit, hapus + undo~~ ✅ selesai
+3. ~~**Budget** — total & per kategori, progress berwarna, rollover~~ ✅ selesai
+4. ~~**Dashboard lanjutan** — pengeluaran hari ini, transaksi terakhir~~ ✅ selesai
+5. ~~**Laporan** — ringkasan, tren, perbandingan, kebocoran kecil~~ ✅ selesai
+6. ~~**Berulang (UI)** — halaman `/berulang`: daftar aturan, tambah/ubah/jeda/hapus, jalankan yang jatuh tempo~~ ✅ selesai
+7. ~~**Ekspor CSV** — tombol CSV di halaman Transaksi, mengikuti filter aktif, aman untuk Excel~~ ✅ selesai
+8. ~~**Antrean offline · PWA polish** — service worker (`public/sw.js`), cache app shell + halaman `/offline`, antrean transaksi lokal yang dikirim otomatis saat online (idempoten via `client_id`)~~ ✅ selesai
+9. ~~**Notifikasi in-app** — lonceng di header + halaman `/notifikasi`: peringatan budget 80%/100%, pengingat tagihan rutin, tandai dibaca, hapus~~ ✅ selesai
+10. ~~**Tujuan tabungan (`goals`)** — halaman `/tujuan`: target, tenggat, dompet, setoran, progres, saran bulanan, arsip~~ ✅ selesai
+11. ~~**Utang & piutang (`debts`)** — halaman `/utang`: catat, jatuh tempo, tandai lunas, ringkasan total~~ ✅ selesai
+12. ~~**Berbagi budget (`budget_members`)** — kode undangan sekali pakai + tampilan "Budget bersama" di `/budget` (viewer & editor)~~ ✅ selesai
+13. ~~**Impor CSV (`imports`)** — halaman `/impor`: unggah/tempel CSV, petakan kolom, pratinjau, impor idempoten, riwayat~~ ✅ selesai
+14. ~~**Notifikasi push (PWA)** — Web Push + VAPID tanpa dependency, preferensi per perangkat, kirim tes, klik notifikasi membuka aplikasi~~ ✅ selesai
+15. ~~**Role editor budget bersama** — kode undangan ber-role, ganti role anggota, editor ubah/hapus batas budget pemilik lewat RPC~~ ✅ selesai
+16. ~~**Bungkus native via Capacitor** — proyek Android & iOS (`android/`, `ios/`), deep link OAuth, ikon native, tombol kembali Android~~ ✅ selesai
+17. **Langkah berikutnya** — deploy produksi (Vercel + Supabase) lalu uji di perangkat Android/iPhone; opsional: push native FCM/APNs untuk aplikasi native
+
+Semua tabel di skema dan fitur inti sudah lengkap; sisa pekerjaan bersifat distribusi & uji
+perangkat.

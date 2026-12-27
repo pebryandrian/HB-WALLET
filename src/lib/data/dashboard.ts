@@ -1,0 +1,259 @@
+import { dailySafeToSpend } from "@/lib/finance/daily-safe";
+import {
+  fiscalPeriodForMonth,
+  fiscalPeriodOf,
+  parseISODate,
+  periodLabel,
+  periodRangeLabel,
+  toISODate,
+  todayOf,
+  addMonths,
+  startOfMonth,
+} from "@/lib/finance/period";
+import { computeBudgetsWithRollover } from "@/lib/finance/budget";
+import { getWalletsWithBalance } from "@/lib/data/finance";
+import { breakdownByCategory, summarize } from "@/lib/finance/analytics";
+import { isMissingDescriptionColumn } from "@/lib/errors";
+import type { TransactionType } from "@/types/db";
+
+type SB = Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>;
+
+/**
+ * Data loaders return Supabase errors as failed responses. Throwing here lets
+ * the route error boundary show a retry state instead of an empty page (or a
+ * wrong onboarding redirect) when the database is unreachable.
+ */
+function assertNoError(error: { message?: string } | null | undefined, context: string) {
+  if (error) throw new Error(`${context}: ${error.message ?? "query failed"}`);
+}
+
+export interface DashboardRecentItem {
+  id: string;
+  type: TransactionType;
+  amount: number;
+  description: string;
+  date: string;
+  categoryName: string;
+  categoryIcon: string;
+}
+
+export interface DashboardSummary {
+  name: string;
+  totalBalance: number;
+  walletCount: number;
+  categoryCount: number;
+  periodLabelText: string;
+  periodRangeText: string;
+  budgetTotal: number | null;
+  spentThisPeriod: number;
+  incomeThisPeriod: number;
+  remaining: number;
+  dailySafe: number;
+  hasBudget: boolean;
+  /** Selected month for the summary cards, defaulting to the current month. */
+  monthISO: string;
+  monthLabel: string;
+  canGoNextMonth: boolean;
+  periodRange: { from: string; to: string };
+  recentTransactions: DashboardRecentItem[];
+  expenseBreakdown: { categoryId: string | null; name: string; icon: string; amount: number; percent: number; count: number }[];
+  prevExpense: number;
+  prevIncome: number;
+}
+
+type Row = {
+  id: string;
+  type: TransactionType;
+  amount: number;
+  date: string;
+  category_id: string | null;
+  description: string | null;
+  note: string | null;
+};
+
+/**
+ * Dashboard data for the selected month (defaults to the current fiscal
+ * period). Balance stays all-time; income, expenses, budget and breakdown
+ * follow the selected period so the month strip is internally consistent.
+ */
+export async function getDashboardSummary(
+  supabase: SB,
+  userId: string,
+  anchorISO?: string,
+): Promise<DashboardSummary> {
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("month_start_day, full_name")
+    .eq("id", userId)
+    .maybeSingle();
+  assertNoError(profileError, "dashboard profile");
+
+  const monthStartDay = profile?.month_start_day ?? 1;
+  const today = todayOf();
+  const todayPeriod = fiscalPeriodOf(today, monthStartDay);
+  const anchor = anchorISO ? parseISODate(anchorISO) : today;
+  // A bare month anchor (YYYY-MM-01) identifies a label month, not the period
+  // that happens to contain that day (payday periods may end on day 28).
+  const period = anchorISO
+    ? fiscalPeriodForMonth(startOfMonth(anchor), monthStartDay)
+    : fiscalPeriodOf(anchor, monthStartDay);
+  const canGoNextMonth = period.monthISO < todayPeriod.monthISO;
+  const prevPeriod = fiscalPeriodForMonth(addMonths(period.monthStart, -1), monthStartDay);
+  const minDate = toISODate(prevPeriod.start);
+  const maxDate = toISODate(period.end);
+
+  const buildTxnQuery = (columns: string) =>
+    supabase
+      .from("transactions")
+      .select(columns)
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .gte("date", minDate)
+      .lte("date", maxDate)
+      .order("date", { ascending: false })
+      .order("created_at", { ascending: false });
+
+  const [
+    { total, wallets },
+    { data: budgetRow, error: budgetError },
+    { data: prevBudgetRow, error: prevBudgetError },
+    { data: categoryRows, error: categoryError },
+    { count: categoryCount, error: countError },
+  ] = await Promise.all([
+    getWalletsWithBalance(supabase, userId),
+    supabase
+      .from("budgets")
+      .select("category_id, amount, rollover")
+      .eq("user_id", userId)
+      .eq("month", period.monthISO)
+      .is("category_id", null)
+      .maybeSingle(),
+    supabase
+      .from("budgets")
+      .select("category_id, amount, rollover")
+      .eq("user_id", userId)
+      .eq("month", prevPeriod.monthISO)
+      .is("category_id", null)
+      .maybeSingle(),
+    supabase.from("categories").select("id, name, icon, type").eq("user_id", userId).order("sort_order"),
+    supabase
+      .from("categories")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("archived", false),
+  ]);
+
+  assertNoError(budgetError, "dashboard budget");
+  assertNoError(prevBudgetError, "dashboard previous budget");
+  assertNoError(categoryError, "dashboard categories");
+  assertNoError(countError, "dashboard category count");
+
+  let txnResult = await buildTxnQuery("id, type, amount, date, category_id, description, note");
+  if (txnResult.error && isMissingDescriptionColumn(txnResult.error)) {
+    // Legacy schema (before migration 0006): read the note column only.
+    txnResult = await buildTxnQuery("id, type, amount, date, category_id, note");
+  }
+  const { data: txnRows, error: txnError } = txnResult;
+  assertNoError(txnError, "dashboard transactions");
+
+  const categories = (categoryRows ?? []) as { id: string; name: string; icon: string; type: "expense" | "income" }[];
+  const categoryMap = new Map(categories.map((c) => [c.id, c]));
+  const rows = ((txnRows ?? []) as unknown as (Row & { description?: string | null })[]).map((r) => ({
+    ...r,
+    description: r.description ?? null,
+  }));
+
+  const fromISO = toISODate(period.start);
+  const toISO = toISODate(period.end);
+  const currentRows = rows.filter((r) => r.date.slice(0, 10) >= fromISO && r.date.slice(0, 10) <= toISO);
+  const previousRows = rows.filter(
+    (r) => r.date.slice(0, 10) >= toISODate(prevPeriod.start) && r.date.slice(0, 10) <= toISODate(prevPeriod.end),
+  );
+
+  const currentSummary = summarize(currentRows);
+  const previousSummary = summarize(previousRows);
+  const spentThisPeriod = currentSummary.expense;
+  const incomeThisPeriod = currentSummary.income;
+
+  // Respect rollover so the dashboard agrees with the Budget page.
+  // previous-period spend is needed for rollover; it is already fetched below.
+  const prevRowsAll = rows.filter(
+    (r) => r.date.slice(0, 10) >= toISODate(prevPeriod.start) && r.date.slice(0, 10) <= toISODate(prevPeriod.end),
+  );
+  const baseBudget = budgetRow ? Number(budgetRow.amount) : null;
+  let effectiveBudget: number | null = baseBudget;
+  if (budgetRow && budgetRow.rollover && prevBudgetRow) {
+    const [progress] = computeBudgetsWithRollover({
+      currentBudgets: [{ category_id: null, amount: Number(budgetRow.amount), rollover: true }],
+      previousBudgets: [{ category_id: null, amount: Number(prevBudgetRow.amount), rollover: Boolean(prevBudgetRow.rollover) }],
+      currentTransactions: currentRows,
+      previousTransactions: prevRowsAll,
+    });
+    effectiveBudget = progress.effective;
+  }
+  const budgetTotal = effectiveBudget;
+  const safe = dailySafeToSpend({
+    now: parseISODate(toISODate(today)),
+    monthStartDay,
+    totalBudget: budgetTotal,
+    spentThisPeriod: period.monthISO === todayPeriod.monthISO ? spentThisPeriod : 0,
+  });
+
+  const recentTransactions: DashboardRecentItem[] = currentRows.slice(0, 5).map((r) => {
+    const category = r.category_id ? categoryMap.get(r.category_id) : undefined;
+    return {
+      id: r.id,
+      type: r.type,
+      amount: r.amount,
+      description: r.description?.trim() || category?.name || (r.type === "transfer" ? "Transfer" : "Transaksi"),
+      date: r.date,
+      categoryName: category?.name ?? (r.type === "transfer" ? "Transfer" : "Tanpa kategori"),
+      categoryIcon: category?.icon ?? (r.type === "transfer" ? "banknote" : "tag"),
+    };
+  });
+
+  // Recent transactions are already ordered date/created_at descending.
+
+  const expenseBreakdown = breakdownByCategory(
+    currentRows.map((r) => ({
+      type: r.type,
+      amount: r.amount,
+      date: r.date,
+      category_id: r.category_id,
+      description: r.description,
+      note: r.note,
+    })),
+    categories,
+    "expense",
+  );
+
+  return {
+    name: profile?.full_name ?? "kamu",
+    totalBalance: total,
+    walletCount: wallets.filter((w) => !w.archived).length,
+    categoryCount: categoryCount ?? 0,
+    periodLabelText: periodLabel(period.monthStart),
+    periodRangeText: periodRangeLabel(period),
+    budgetTotal,
+    spentThisPeriod,
+    incomeThisPeriod,
+    remaining: safe.remaining,
+    dailySafe: safe.amount,
+    hasBudget: safe.hasBudget,
+    monthISO: period.monthISO,
+    monthLabel: periodLabel(period.monthStart),
+    canGoNextMonth,
+    periodRange: { from: fromISO, to: toISO },
+    recentTransactions,
+    expenseBreakdown: expenseBreakdown.map((b) => ({
+      categoryId: b.categoryId,
+      name: b.name,
+      icon: b.icon,
+      amount: b.amount,
+      percent: b.percent,
+      count: b.count,
+    })),
+    prevExpense: previousSummary.expense,
+    prevIncome: previousSummary.income,
+  };
+}

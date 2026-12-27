@@ -1,0 +1,39 @@
+"use client";
+
+/** Nama cache halaman yang dikelola `public/sw.js`. */
+const PAGE_CACHE_PREFIX = "hb-wallet-pages-";
+
+/**
+ * Membersihkan data lokal pengguna saat keluar akun:
+ * - antrean transaksi offline (`hb-offline-queue`),
+ * - salinan halaman yang di-cache service worker (agar tidak bisa dibuka
+ *   orang lain di perangkat yang sama).
+ *
+ * Dipanggil dari tombol keluar sebelum redirect; kegagalan diabaikan supaya
+ * proses keluar tidak pernah terhalang.
+ */
+export async function clearSessionLocalData(): Promise<void> {
+  try {
+    window.localStorage.removeItem("hb-offline-queue");
+    window.localStorage.removeItem("hb-push-endpoint");
+    window.dispatchEvent(new Event("hb-offline-queue-change"));
+  } catch {
+    // storage tidak tersedia
+  }
+  try {
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys.filter((key) => key.startsWith(PAGE_CACHE_PREFIX)).map((key) => caches.delete(key)),
+      );
+    }
+  } catch {
+    // Cache API tidak tersedia
+  }
+  try {
+    const registration = navigator.serviceWorker?.controller;
+    registration?.postMessage({ type: "CLEAR_PAGES" });
+  } catch {
+    // service worker tidak aktif
+  }
+}

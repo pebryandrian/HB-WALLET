@@ -1,0 +1,110 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+
+import { getCurrentUser } from "@/lib/auth/session";
+import { mapDbError } from "@/lib/errors";
+import {
+  changePasswordSchema,
+  fieldErrors,
+  profileFormSchema,
+  themeSchema,
+} from "@/lib/validation";
+import { type AppTheme } from "@/lib/theme";
+
+export type ProfileState =
+  | { fields?: Record<string, string>; message?: string; ok?: boolean }
+  | undefined;
+
+export async function updateProfile(_prev: ProfileState, formData: FormData): Promise<ProfileState> {
+  const parsed = profileFormSchema.safeParse({
+    full_name: formData.get("full_name") ?? "",
+    month_start_day: Number(formData.get("month_start_day") ?? 1),
+  });
+  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
+
+  const { supabase, user } = await getCurrentUser();
+  if (!user) return { message: "Sesi habis. Muat ulang halaman lalu coba lagi." };
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      full_name: parsed.data.full_name,
+      month_start_day: parsed.data.month_start_day,
+    })
+    .eq("id", user.id);
+
+  if (error) return { message: mapDbError(error, "Gagal menyimpan profil. Coba lagi sebentar lagi.") };
+
+  revalidatePath("/", "layout");
+  revalidatePath("/pengaturan");
+  revalidatePath("/dashboard");
+  return { ok: true, message: "Profil diperbarui." };
+}
+
+export type ThemeState = { ok?: boolean; message?: string } | undefined;
+
+/**
+ * Simpan pilihan tema ke profil. `meta.themeChosen` menandai pilihan sadar
+ * pengguna (membedakannya dari default lama kolom `theme` = 'dark').
+ * Kegagalan penyimpanan tidak mengganggu tampilan — localStorage tetap dipakai.
+ */
+export async function saveTheme(theme: AppTheme): Promise<ThemeState> {
+  const parsed = themeSchema.safeParse(theme);
+  if (!parsed.success) return { ok: false, message: "Tema tidak valid." };
+
+  const { supabase, user } = await getCurrentUser();
+  if (!user) return { ok: false, message: "Sesi habis. Muat ulang halaman lalu coba lagi." };
+
+  const { data: current, error: readError } = await supabase
+    .from("profiles")
+    .select("meta")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (readError) return { ok: false, message: "Gagal menyimpan tema. Coba lagi sebentar lagi." };
+
+  const meta =
+    current?.meta && typeof current.meta === "object" && !Array.isArray(current.meta)
+      ? (current.meta as Record<string, unknown>)
+      : {};
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({ theme: parsed.data, meta: { ...meta, themeChosen: true } })
+    .eq("id", user.id);
+
+  if (error) return { ok: false, message: "Gagal menyimpan tema. Coba lagi sebentar lagi." };
+
+  revalidatePath("/", "layout");
+  revalidatePath("/pengaturan");
+  return { ok: true };
+}
+
+export async function changePassword(
+  _prev: ProfileState,
+  formData: FormData,
+): Promise<ProfileState> {
+  const parsed = changePasswordSchema.safeParse({
+    password: formData.get("password") ?? "",
+    confirm: formData.get("confirm") ?? "",
+  });
+  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
+
+  const { supabase, user } = await getCurrentUser();
+  if (!user) return { message: "Sesi habis. Minta tautan reset baru lalu coba lagi." };
+
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  if (error) {
+    const msg = error.message.toLowerCase();
+    if (msg.includes("same") || msg.includes("different")) {
+      return { message: "Password baru harus berbeda dari password lama." };
+    }
+    if (msg.includes("weak") || msg.includes("password")) {
+      return { message: "Password terlalu lemah. Pakai minimal 8 karakter berisi huruf dan angka." };
+    }
+    return { message: "Gagal mengubah password. Minta tautan reset baru lalu coba lagi." };
+  }
+
+  revalidatePath("/pengaturan");
+  return { ok: true, message: "Password berhasil diubah." };
+}

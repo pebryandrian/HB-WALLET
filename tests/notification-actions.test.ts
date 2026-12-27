@@ -1,0 +1,194 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const USER_ID = "11111111-1111-4111-8111-111111111111";
+const OTHER_USER = "99999999-9999-4999-8999-999999999999";
+const NOTIF_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const NOTIF_FOREIGN = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const CAT_MAKAN = "55555555-5555-4555-8555-555555555555";
+
+const state = vi.hoisted(() => ({ current: null as null | { userId: string | null; supabase: unknown } }));
+
+vi.mock("@/lib/auth/session", () => ({
+  getCurrentUser: async () => {
+    if (!state.current) throw new Error("session mock not configured");
+    return { supabase: state.current.supabase, user: state.current.userId ? { id: state.current.userId } : null };
+  },
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+import { createFakeSupabase, type Row } from "./helpers/fake-supabase";
+import { generateNotifications } from "@/lib/notifications/generate";
+import {
+  deleteNotification,
+  markAllNotificationsRead,
+  markNotificationRead,
+  refreshNotifications,
+} from "@/lib/notifications/actions";
+import { getNotifications, getUnreadNotificationCount } from "@/lib/data/notifications";
+
+function baseTables(): Record<string, Row[]> {
+  return {
+    profiles: [{ id: USER_ID, month_start_day: 1 }],
+    categories: [
+      { id: CAT_MAKAN, user_id: USER_ID, name: "Makan" },
+    ],
+    budgets: [
+      { id: "b1", user_id: USER_ID, category_id: CAT_MAKAN, month: "2026-12-01", amount: 500_000, rollover: false },
+    ],
+    transactions: [
+      { id: "t1", user_id: USER_ID, type: "expense", category_id: CAT_MAKAN, amount: 450_000, date: "2026-12-10", deleted_at: null },
+    ],
+    recurring_rules: [
+      { id: "r1", user_id: USER_ID, name: "Internet", next_run: "2026-12-29", remind_days_before: 2, active: true },
+    ],
+    notifications: [
+      { id: NOTIF_ID, user_id: USER_ID, kind: "budget_threshold", key: `budget:${CAT_MAKAN}:80:2026-12`, title: "Lama", body: null, payload: {}, read_at: null, created_at: "2026-12-20T00:00:00.000Z" },
+      { id: NOTIF_FOREIGN, user_id: OTHER_USER, kind: "budget_threshold", key: `budget:${CAT_MAKAN}:80:2026-12`, title: "Orang lain", body: null, payload: {}, read_at: null, created_at: "2026-12-20T00:00:00.000Z" },
+    ],
+  };
+}
+
+function setup(tables: Record<string, Row[]> = baseTables()) {
+  const fake = createFakeSupabase(tables);
+  state.current = { userId: USER_ID, supabase: fake.supabase };
+  return fake;
+}
+
+beforeEach(() => {
+  state.current = null;
+});
+
+describe("generateNotifications", () => {
+  it("creates the missing budget threshold and recurring reminder notifications", async () => {
+    const tables = baseTables();
+    // Drop the pre-existing row so both candidates from this period are inserted.
+    tables.notifications = tables.notifications.slice(0, 0);
+    const fake = setup(tables);
+
+    const result = await generateNotifications(fake.supabase as never, USER_ID, new Date("2026-12-27T10:00:00.000Z"));
+    expect(result.created).toBe(2);
+    const keys = fake.tables.notifications.map((n) => n.key).sort();
+    expect(keys).toEqual([`budget:${CAT_MAKAN}:80:2026-12`, "recurring_due:r1:2026-12-29"]);
+    const budget = fake.tables.notifications.find((n) => n.kind === "budget_threshold")!;
+    expect(budget).toMatchObject({ user_id: USER_ID, read_at: null });
+    expect(budget.payload).toMatchObject({ href: "/budget", category_id: CAT_MAKAN, level: 80 });
+  });
+
+  it("is idempotent: existing keys are skipped and no duplicates are inserted", async () => {
+    const fake = setup(baseTables());
+    const result = await generateNotifications(fake.supabase as never, USER_ID, new Date("2026-12-27T10:00:00.000Z"));
+    // The budget key already exists; only the recurring reminder is new.
+    expect(result.created).toBe(1);
+    expect(fake.tables.notifications.filter((n) => n.user_id === USER_ID)).toHaveLength(2);
+
+    const again = await generateNotifications(fake.supabase as never, USER_ID, new Date("2026-12-27T10:00:00.000Z"));
+    expect(again.created).toBe(0);
+    expect(fake.tables.notifications.filter((n) => n.user_id === USER_ID)).toHaveLength(2);
+  });
+
+  it("creates nothing when no budget crossed a threshold and no rule is due", async () => {
+    const tables = baseTables();
+    tables.transactions = [];
+    tables.recurring_rules = [];
+    tables.notifications = [];
+    const fake = setup(tables);
+    const result = await generateNotifications(fake.supabase as never, USER_ID, new Date("2026-12-27T10:00:00.000Z"));
+    expect(result.created).toBe(0);
+    expect(fake.tables.notifications).toHaveLength(0);
+  });
+
+  it("only considers the caller's own rows", async () => {
+    const tables = baseTables();
+    tables.transactions = [
+      { id: "t1", user_id: OTHER_USER, type: "expense", category_id: CAT_MAKAN, amount: 999_999, date: "2026-12-10", deleted_at: null },
+      { id: "t2", user_id: USER_ID, type: "expense", category_id: CAT_MAKAN, amount: 10_000, date: "2026-12-10", deleted_at: null },
+    ];
+    tables.recurring_rules = [
+      { id: "r1", user_id: OTHER_USER, name: "Orang lain", next_run: "2026-12-29", remind_days_before: 2, active: true },
+    ];
+    tables.notifications = [];
+    const fake = setup(tables);
+    const result = await generateNotifications(fake.supabase as never, USER_ID, new Date("2026-12-27T10:00:00.000Z"));
+    expect(result.created).toBe(0);
+    expect(fake.tables.notifications).toHaveLength(0);
+  });
+});
+
+describe("notification actions", () => {
+  it("marks one owned notification as read", async () => {
+    const fake = setup();
+    const res = await markNotificationRead(NOTIF_ID);
+    expect(res?.ok).toBe(true);
+    expect(fake.tables.notifications.find((n) => n.id === NOTIF_ID)?.read_at).toEqual(expect.any(String));
+  });
+
+  it("rejects malformed ids and does not touch another user's notification", async () => {
+    const fake = setup();
+    expect((await markNotificationRead("not-a-uuid"))?.ok).toBe(false);
+    expect((await markNotificationRead(NOTIF_FOREIGN))?.ok).toBe(true);
+    expect(fake.tables.notifications.find((n) => n.id === NOTIF_FOREIGN)?.read_at).toBeNull();
+    expect((await deleteNotification(NOTIF_FOREIGN))?.ok).toBe(false);
+    expect(fake.tables.notifications.find((n) => n.id === NOTIF_FOREIGN)).toBeDefined();
+  });
+
+  it("markAllNotificationsRead marks every unread row of the caller only", async () => {
+    const fake = setup();
+    const res = await markAllNotificationsRead();
+    expect(res?.ok).toBe(true);
+    expect(fake.tables.notifications.find((n) => n.id === NOTIF_ID)?.read_at).toEqual(expect.any(String));
+    expect(fake.tables.notifications.find((n) => n.id === NOTIF_FOREIGN)?.read_at).toBeNull();
+  });
+
+  it("deletes an owned notification", async () => {
+    const fake = setup();
+    const res = await deleteNotification(NOTIF_ID);
+    expect(res?.ok).toBe(true);
+    expect(fake.tables.notifications.find((n) => n.id === NOTIF_ID)).toBeUndefined();
+  });
+
+  it("requires a session", async () => {
+    const fake = setup();
+    state.current = { userId: null, supabase: fake.supabase };
+    expect((await markNotificationRead(NOTIF_ID))?.ok).toBe(false);
+    expect((await markAllNotificationsRead())?.ok).toBe(false);
+    expect((await deleteNotification(NOTIF_ID))?.ok).toBe(false);
+    expect((await refreshNotifications())?.ok).toBe(false);
+  });
+
+  it("refreshNotifications reports how many notifications were created", async () => {
+    const tables = baseTables();
+    tables.notifications = [];
+    const fake = setup(tables);
+    const res = await refreshNotifications();
+    expect(res?.ok).toBe(true);
+    expect(res?.message).toContain("2 notifikasi baru");
+    expect(fake.tables.notifications).toHaveLength(2);
+  });
+});
+
+describe("notification loaders", () => {
+  it("returns only the caller's notifications sorted unread first", async () => {
+    const tables = baseTables();
+    tables.notifications.push({
+      id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      user_id: USER_ID,
+      kind: "recurring_due",
+      key: "k2",
+      title: "Baru",
+      body: null,
+      payload: {},
+      read_at: "2026-12-26T00:00:00.000Z",
+      created_at: "2026-12-26T00:00:00.000Z",
+    });
+    const fake = setup(tables);
+    const data = await getNotifications(fake.supabase as never, USER_ID);
+    expect(data.items.map((n) => n.id)).toEqual([NOTIF_ID, "cccccccc-cccc-4ccc-8ccc-cccccccccccc"]);
+    expect(data.unreadCount).toBe(1);
+  });
+
+  it("counts only unread notifications of the caller", async () => {
+    const fake = setup();
+    const count = await getUnreadNotificationCount(fake.supabase as never, USER_ID);
+    expect(count).toBe(1);
+  });
+});

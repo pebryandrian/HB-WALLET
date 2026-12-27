@@ -1,0 +1,342 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const USER_ID = "11111111-1111-4111-8111-111111111111";
+const OTHER_USER = "99999999-9999-4999-8999-999999999999";
+const GOAL_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const GOAL_FOREIGN = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const WALLET_ID = "22222222-2222-4222-8222-222222222222";
+const WALLET_FOREIGN = "33333333-3333-4333-8333-333333333333";
+const DEBT_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const DEBT_FOREIGN = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+const state = vi.hoisted(() => ({ current: null as null | { userId: string | null; supabase: unknown } }));
+
+vi.mock("@/lib/auth/session", () => ({
+  getCurrentUser: async () => {
+    if (!state.current) throw new Error("session mock not configured");
+    return { supabase: state.current.supabase, user: state.current.userId ? { id: state.current.userId } : null };
+  },
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+import { createFakeSupabase, type Row } from "./helpers/fake-supabase";
+import {
+  createGoal,
+  deleteGoal,
+  depositGoal,
+  setGoalArchived,
+  updateGoal,
+} from "@/lib/goals/actions";
+import { createDebt, deleteDebt, setDebtSettled, updateDebt } from "@/lib/debts/actions";
+import { getGoalsPageData } from "@/lib/data/goals";
+import { getDebts } from "@/lib/data/debts";
+
+function baseTables(): Record<string, Row[]> {
+  return {
+    wallets: [
+      { id: WALLET_ID, user_id: USER_ID, name: "BCA", archived: false },
+      { id: WALLET_FOREIGN, user_id: OTHER_USER, name: "Lain", archived: false },
+    ],
+    goals: [
+      {
+        id: GOAL_ID,
+        user_id: USER_ID,
+        name: "Dana darurat",
+        target_amount: 5_000_000,
+        saved_amount: 1_000_000,
+        target_date: "2027-06-01",
+        wallet_id: WALLET_ID,
+        archived: false,
+        created_at: "2026-12-01T00:00:00.000Z",
+      },
+      {
+        id: GOAL_FOREIGN,
+        user_id: OTHER_USER,
+        name: "Punya orang lain",
+        target_amount: 1_000_000,
+        saved_amount: 0,
+        target_date: null,
+        wallet_id: null,
+        archived: false,
+        created_at: "2026-12-01T00:00:00.000Z",
+      },
+    ],
+    debts: [
+      {
+        id: DEBT_ID,
+        user_id: USER_ID,
+        kind: "debt",
+        counterparty: "Budi",
+        amount: 100_000,
+        due_date: "2027-01-10",
+        settled_at: null,
+        note: null,
+        created_at: "2026-12-01T00:00:00.000Z",
+      },
+      {
+        id: DEBT_FOREIGN,
+        user_id: OTHER_USER,
+        kind: "receivable",
+        counterparty: "Rahasia",
+        amount: 500_000,
+        due_date: null,
+        settled_at: null,
+        note: null,
+        created_at: "2026-12-01T00:00:00.000Z",
+      },
+    ],
+  };
+}
+
+function form(entries: Record<string, string>): FormData {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(entries)) fd.set(k, v);
+  return fd;
+}
+
+function setup(tables: Record<string, Row[]> = baseTables()) {
+  const fake = createFakeSupabase(tables);
+  state.current = { userId: USER_ID, supabase: fake.supabase };
+  return fake;
+}
+
+beforeEach(() => {
+  state.current = null;
+});
+
+describe("goal actions", () => {
+  const validGoal = (overrides: Record<string, string> = {}) =>
+    form({
+      name: "Laptop baru",
+      target_amount: "12000000",
+      target_date: "2027-06-30",
+      wallet_id: WALLET_ID,
+      ...overrides,
+    });
+
+  it("creates a goal with saved_amount 0", async () => {
+    const fake = setup();
+    const res = await createGoal(undefined, validGoal());
+    expect(res?.ok).toBe(true);
+    expect(fake.tables.goals.at(-1)).toMatchObject({
+      user_id: USER_ID,
+      name: "Laptop baru",
+      target_amount: 12_000_000,
+      saved_amount: 0,
+      target_date: "2027-06-30",
+      wallet_id: WALLET_ID,
+    });
+  });
+
+  it("accepts an optional deadline and wallet", async () => {
+    const fake = setup();
+    const res = await createGoal(undefined, validGoal({ target_date: "", wallet_id: "" }));
+    expect(res?.ok).toBe(true);
+    expect(fake.tables.goals.at(-1)).toMatchObject({ target_date: null, wallet_id: null });
+  });
+
+  it("rejects invalid input and another user's wallet", async () => {
+    setup();
+    const bad = await createGoal(undefined, validGoal({ name: "", target_amount: "500", target_date: "2026-02-31" }));
+    expect(bad?.fields?.name).toEqual(expect.any(String));
+    expect(bad?.fields?.target_amount).toEqual(expect.any(String));
+    expect(bad?.fields?.target_date).toEqual(expect.any(String));
+
+    const foreign = await createGoal(undefined, validGoal({ wallet_id: WALLET_FOREIGN }));
+    expect(foreign?.fields?.wallet_id).toMatch(/tidak ditemukan/i);
+  });
+
+  it("updates an owned goal and never touches another user's goal", async () => {
+    const fake = setup();
+    const res = await updateGoal(undefined, validGoal({ id: GOAL_ID, name: "Dana darurat 6x", target_amount: "6000000" }));
+    expect(res?.ok).toBe(true);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_ID)).toMatchObject({
+      name: "Dana darurat 6x",
+      target_amount: 6_000_000,
+      saved_amount: 1_000_000,
+    });
+
+    const foreign = await updateGoal(undefined, validGoal({ id: GOAL_FOREIGN }));
+    expect(foreign?.message).toMatch(/tidak ditemukan/i);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_FOREIGN)?.name).toBe("Punya orang lain");
+  });
+
+  it("adds deposits and clamps them between 0 and the target", async () => {
+    const fake = setup();
+    const up = await depositGoal(GOAL_ID, 500_000);
+    expect(up?.ok).toBe(true);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_ID)?.saved_amount).toBe(1_500_000);
+
+    // Reduce, not below zero.
+    await depositGoal(GOAL_ID, -9_000_000);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_ID)?.saved_amount).toBe(0);
+
+    // Add more than the target, clamped to the target.
+    await depositGoal(GOAL_ID, 99_000_000);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_ID)?.saved_amount).toBe(5_000_000);
+  });
+
+  it("rejects invalid deposit ids/amounts and foreign goals", async () => {
+    const fake = setup();
+    expect((await depositGoal("not-a-uuid", 1000))?.message).toMatch(/tidak ditemukan/i);
+    expect((await depositGoal(GOAL_ID, 0))?.message).toEqual(expect.any(String));
+    const foreign = await depositGoal(GOAL_FOREIGN, 50_000);
+    expect(foreign?.message).toMatch(/tidak ditemukan/i);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_FOREIGN)?.saved_amount).toBe(0);
+  });
+
+  it("archives, restores, and deletes owned goals only", async () => {
+    const fake = setup();
+    expect((await setGoalArchived(GOAL_ID, true))?.ok).toBe(true);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_ID)?.archived).toBe(true);
+    expect((await setGoalArchived(GOAL_FOREIGN, true))?.message).toMatch(/tidak ditemukan/i);
+
+    expect((await deleteGoal(GOAL_ID))?.ok).toBe(true);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_ID)).toBeUndefined();
+    expect((await deleteGoal(GOAL_FOREIGN))?.message).toMatch(/tidak ditemukan/i);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_FOREIGN)).toBeDefined();
+  });
+
+  it("requires a session", async () => {
+    const fake = setup();
+    state.current = { userId: null, supabase: fake.supabase };
+    expect((await createGoal(undefined, validGoal()))?.message).toMatch(/sesi habis/i);
+    expect((await depositGoal(GOAL_ID, 1000))?.message).toMatch(/sesi habis/i);
+  });
+});
+
+describe("debt actions", () => {
+  const validDebt = (overrides: Record<string, string> = {}) =>
+    form({
+      kind: "receivable",
+      counterparty: "Ani",
+      amount: "250000",
+      due_date: "2027-01-15",
+      note: "Pinjam buat tiket",
+      ...overrides,
+    });
+
+  it("creates a debt/receivable record", async () => {
+    const fake = setup();
+    const res = await createDebt(undefined, validDebt());
+    expect(res?.ok).toBe(true);
+    expect(fake.tables.debts.at(-1)).toMatchObject({
+      user_id: USER_ID,
+      kind: "receivable",
+      counterparty: "Ani",
+      amount: 250_000,
+      due_date: "2027-01-15",
+      note: "Pinjam buat tiket",
+      settled_at: null,
+    });
+  });
+
+  it("validates kind, party, amount, date, and note", async () => {
+    setup();
+    const bad = await createDebt(
+      undefined,
+      validDebt({ kind: "utang", counterparty: "", amount: "0", due_date: "2026-02-31", note: "x".repeat(201) }),
+    );
+    expect(bad?.fields?.kind).toEqual(expect.any(String));
+    expect(bad?.fields?.counterparty).toEqual(expect.any(String));
+    expect(bad?.fields?.amount).toEqual(expect.any(String));
+    expect(bad?.fields?.due_date).toEqual(expect.any(String));
+    expect(bad?.fields?.note).toEqual(expect.any(String));
+  });
+
+  it("updates an owned debt and ignores foreign rows", async () => {
+    const fake = setup();
+    const res = await updateDebt(undefined, validDebt({ id: DEBT_ID, kind: "debt", counterparty: "Budi Santoso", amount: "150000" }));
+    expect(res?.ok).toBe(true);
+    expect(fake.tables.debts.find((d) => d.id === DEBT_ID)).toMatchObject({
+      kind: "debt",
+      counterparty: "Budi Santoso",
+      amount: 150_000,
+    });
+    expect(fake.tables.debts.find((d) => d.id === DEBT_FOREIGN)).toMatchObject({ counterparty: "Rahasia" });
+
+    const foreign = await updateDebt(undefined, validDebt({ id: DEBT_FOREIGN }));
+    expect(foreign?.message).toMatch(/tidak ditemukan/i);
+  });
+
+  it("toggles settled state and deletes owned rows only", async () => {
+    const fake = setup();
+    expect((await setDebtSettled(DEBT_ID, true))?.ok).toBe(true);
+    expect(fake.tables.debts.find((d) => d.id === DEBT_ID)?.settled_at).toEqual(expect.any(String));
+    expect((await setDebtSettled(DEBT_ID, false))?.ok).toBe(true);
+    expect(fake.tables.debts.find((d) => d.id === DEBT_ID)?.settled_at).toBeNull();
+
+    expect((await setDebtSettled(DEBT_FOREIGN, true))?.message).toMatch(/tidak ditemukan/i);
+    expect((await deleteDebt(DEBT_FOREIGN))?.message).toMatch(/tidak ditemukan/i);
+    expect(fake.tables.debts.find((d) => d.id === DEBT_FOREIGN)).toBeDefined();
+
+    expect((await deleteDebt(DEBT_ID))?.ok).toBe(true);
+    expect(fake.tables.debts.find((d) => d.id === DEBT_ID)).toBeUndefined();
+  });
+
+  it("requires a session", async () => {
+    const fake = setup();
+    state.current = { userId: null, supabase: fake.supabase };
+    expect((await createDebt(undefined, validDebt()))?.message).toMatch(/sesi habis/i);
+    expect((await setDebtSettled(DEBT_ID, true))?.message).toMatch(/sesi habis/i);
+  });
+});
+
+describe("goals & debts loaders", () => {
+  it("returns only the caller's goals and wallets", async () => {
+    const fake = setup();
+    const data = await getGoalsPageData(fake.supabase as never, USER_ID);
+    expect(data.goals.map((g) => g.id)).toEqual([GOAL_ID]);
+    expect(data.wallets.map((w) => w.id)).toEqual([WALLET_ID]);
+    expect(data.goals[0].saved_amount).toBe(1_000_000);
+  });
+
+  it("falls back to saved_amount 0 when migration 0009 is not applied yet", async () => {
+    const fake = setup();
+    const originalFrom = (fake.supabase as { from: (table: string) => unknown }).from;
+    (fake.supabase as { from: (table: string) => unknown }).from = (table: string) => {
+      const builder = originalFrom(table) as Record<string, unknown>;
+      if (table !== "goals") return builder;
+      const select = builder.select as (cols?: string) => unknown;
+      builder.select = (cols?: string) => {
+        const next = select(cols) as Record<string, unknown>;
+        if (cols?.includes("saved_amount")) {
+          // Simulate Postgres rejecting the unknown column.
+          const failing = {
+            eq: () => failing,
+            order: () => failing,
+            then: (resolve: (v: unknown) => unknown) =>
+              Promise.resolve({
+                data: null,
+                error: { code: "42703", message: 'column "saved_amount" does not exist' },
+              }).then(resolve),
+          };
+          return failing;
+        }
+        return next;
+      };
+      return builder;
+    };
+    const data = await getGoalsPageData(fake.supabase as never, USER_ID);
+    expect(data.goals).toHaveLength(1);
+    expect(data.goals[0].saved_amount).toBe(0);
+  });
+
+  it("sorts the caller's debts: open first (newest first), then settled", async () => {
+    const tables = baseTables();
+    tables.debts.push({
+      id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      user_id: USER_ID,
+      kind: "receivable",
+      counterparty: "Lunas",
+      amount: 50_000,
+      due_date: null,
+      settled_at: "2026-12-20T00:00:00.000Z",
+      note: null,
+      created_at: "2026-12-21T00:00:00.000Z",
+    });
+    const fake = setup(tables);
+    const debts = await getDebts(fake.supabase as never, USER_ID);
+    expect(debts.map((d) => d.id)).toEqual([DEBT_ID, "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"]);
+  });
+});
