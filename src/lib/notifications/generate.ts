@@ -109,10 +109,12 @@ export async function generateNotifications(
   supabase: SB,
   userId: string,
   now: Date = new Date(),
-  options: { push?: boolean; dailyReminder?: boolean } = {},
+  options: { push?: boolean; dailyReminder?: boolean; todayISO?: string } = {},
 ): Promise<{ created: number }> {
   const today = todayOf(now);
-  const todayISO = toISODate(today);
+  // Penjadwal mengirim tanggal WIB eksplisit (server produksi berjalan di UTC).
+  const todayISO =
+    options.todayISO && /^\d{4}-\d{2}-\d{2}$/.test(options.todayISO) ? options.todayISO : toISODate(today);
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")

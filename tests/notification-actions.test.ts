@@ -170,6 +170,37 @@ describe("generateNotifications", () => {
     expect(fakeLegacy.tables.notifications.filter((n) => n.kind === "daily_reminder")).toHaveLength(0);
   });
 
+  it("uses an explicit todayISO (WIB date from the cron) for the daily reminder key and check", async () => {
+    const tables = baseTables();
+    tables.profiles = [{ id: USER_ID, month_start_day: 1, meta: { notifPrefs: { budget: true, daily: true } } }];
+    tables.notifications = [];
+    tables.transactions = [];
+    tables.recurring_rules = [];
+    const fake = setup(tables);
+    // Server now is still 27 Dec in UTC, but the cron passes the WIB date 28 Dec.
+    const res = await generateNotifications(fake.supabase as never, USER_ID, new Date("2026-12-27T22:00:00.000Z"), {
+      dailyReminder: true,
+      todayISO: "2026-12-28",
+    });
+    expect(res.created).toBe(1);
+    expect(fake.tables.notifications.find((n) => n.kind === "daily_reminder")?.key).toBe("daily_reminder:2026-12-28");
+
+    // A transaction dated 2026-12-28 (the WIB date) suppresses the reminder.
+    const tables2 = baseTables();
+    tables2.profiles = [{ id: USER_ID, month_start_day: 1, meta: { notifPrefs: { budget: true, daily: true } } }];
+    tables2.notifications = [];
+    tables2.recurring_rules = [];
+    tables2.transactions = [
+      { id: "t1", user_id: USER_ID, type: "expense", category_id: CAT_MAKAN, amount: 10_000, date: "2026-12-28", deleted_at: null },
+    ];
+    const fake2 = setup(tables2);
+    const res2 = await generateNotifications(fake2.supabase as never, USER_ID, new Date("2026-12-27T22:00:00.000Z"), {
+      dailyReminder: true,
+      todayISO: "2026-12-28",
+    });
+    expect(res2.created).toBe(0);
+  });
+
   it("skips budget warnings when the account turned the budget pref off, but keeps recurring reminders", async () => {
     const tables = baseTables();
     tables.profiles = [{ id: USER_ID, month_start_day: 1, meta: { notifPrefs: { budget: false, daily: false } } }];

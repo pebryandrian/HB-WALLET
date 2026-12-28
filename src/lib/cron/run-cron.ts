@@ -44,7 +44,7 @@ export interface RunCronOptions {
    * Pembuat notifikasi per pengguna. Default memanggil `generateNotifications`
    * dengan service role; dapat diganti di unit test atau pemanggil lain.
    */
-  notify?: (userId: string, now: Date) => Promise<{ created: number }>;
+  notify?: (userId: string, day: Date, todayISO: string) => Promise<{ created: number }>;
 }
 
 export type RunCronResult =
@@ -60,6 +60,19 @@ function emptySummary(now: Date): CronSummary {
     notificationsCreated: 0,
     at: now.toISOString(),
   };
+}
+
+/**
+ * Tanggal "hari ini" untuk pengingat catat harian: zona waktu Indonesia barat
+ * (UTC+7, tanpa DST) supaya pukul 05:00 WIB sudah dihitung hari yang sama
+ * meskipun server masih UTC (04:00 tanggal yang sama di UTC).
+ */
+export function jakartaISODate(now: Date): string {
+  const shifted = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(shifted.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 function serviceHeaders(serviceKey: string, extra: Record<string, string> = {}) {
@@ -140,11 +153,19 @@ export async function runCron(options: RunCronOptions = {}): Promise<RunCronResu
     const admin = createClient<Database>(base, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    notify = (userId, when) => generateNotifications(admin, userId, when, { dailyReminder: true });
+    notify = (userId, when, iso) =>
+      generateNotifications(admin, userId, when, { dailyReminder: true, todayISO: iso });
   }
 
   const listed = await fetchOnboardedUserIds(base, serviceKey, fetchImpl);
   if (listed.error) summary.error = summary.error ?? listed.error;
+
+  // `generateNotifications` memakai tanggal kalender lokal (todayOf). Server
+  // Vercel berjalan di UTC, jadi panggil dengan tengah malam UTC tanggal WIB
+  // agar pengingat harian & "sudah ada transaksi hari ini" mengikuti hari WIB
+  // saat cron berjalan pukul 05:00 WIB (22:00 UTC hari sebelumnya).
+  const todayISO = jakartaISODate(now);
+  const day = new Date(`${todayISO}T00:00:00.000Z`);
 
   let notificationsCreated = 0;
   for (let i = 0; i < listed.ids.length; i += CONCURRENCY) {
@@ -152,7 +173,7 @@ export async function runCron(options: RunCronOptions = {}): Promise<RunCronResu
     const results = await Promise.all(
       batch.map(async (userId) => {
         try {
-          const { created } = await notify(userId, now);
+          const { created } = await notify(userId, day, todayISO);
           return { ok: true as const, created };
         } catch {
           return { ok: false as const, created: 0 };

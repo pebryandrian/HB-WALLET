@@ -405,7 +405,8 @@ tidak bergantung pada zona waktu mesin.
   (`key: daily_reminder:<YYYY-MM-DD>`, href `/transaksi/baru`, label "Catat harian"), dan hanya
   bila pengguna mengaktifkannya serta belum ada transaksi (tidak terhapus) bertanggal hari itu.
 - **Penjadwal `/api/cron`** (`src/app/api/cron/route.ts`, `src/lib/cron/run-cron.ts`, dijadwalkan
-  `vercel.json` `0 22 * * *` UTC = 05:00 WIB): (1) memanggil RPC `run_due_recurring` dengan
+  `vercel.json` `0 22 * * *` UTC = 05:00 WIB; tanggal kalender pengingat memakai WIB, bukan UTC
+  server): (1) memanggil RPC `run_due_recurring` dengan
   service role untuk semua pengguna, (2) membaca daftar profil dengan `onboarded_at` terisi
   (halaman 500, maks. 5000), (3) memanggil `generateNotifications(..., { dailyReminder: true })`
   per pengguna dengan konkurensi 5 (notifikasi baru ikut dikirim Web Push). Ringkasan JSON:

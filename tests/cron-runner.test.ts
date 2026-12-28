@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { runCron } from "@/lib/cron/run-cron";
+import { jakartaISODate, runCron } from "@/lib/cron/run-cron";
 
 type FetchCall = { url: string; method: string; headers: Record<string, string>; body?: string };
 
@@ -39,19 +39,29 @@ describe("runCron", () => {
     expect(res.summary.recurringInserted).toBe(0);
   });
 
+  it("computes the WIB calendar date (cron runs 22:00 UTC = 05:00 WIB)", () => {
+    expect(jakartaISODate(new Date("2026-12-28T22:00:00.000Z"))).toBe("2026-12-29");
+    expect(jakartaISODate(new Date("2026-12-29T16:59:59.000Z"))).toBe("2026-12-29");
+    expect(jakartaISODate(new Date("2026-12-29T17:00:00.000Z"))).toBe("2026-12-30");
+  });
+
   it("runs due recurring rules and notifies every onboarded user", async () => {
     const { fetchImpl, calls } = fakeFetch({
       recurring: { status: 200, body: 4 },
       profiles: [{ id: "u1" }, { id: "u2" }, { id: "u3" }],
     });
     const notified: string[] = [];
+    const days: Date[] = [];
+    const isos: string[] = [];
     const res = await runCron({
       url: BASE,
       serviceKey: KEY,
       now: new Date("2026-12-28T22:00:00.000Z"),
       fetchImpl,
-      notify: async (userId) => {
+      notify: async (userId, day, iso) => {
         notified.push(userId);
+        days.push(day);
+        isos.push(iso);
         return { created: 1 };
       },
     });
@@ -66,6 +76,9 @@ describe("runCron", () => {
       notificationsCreated: 3,
     });
     expect(notified.sort()).toEqual(["u1", "u2", "u3"]);
+    // 2026-12-28T22:00Z is already 2026-12-29 in WIB (UTC+7).
+    expect(isos).toEqual(["2026-12-29", "2026-12-29", "2026-12-29"]);
+    expect(days.every((d) => d.toISOString() === "2026-12-29T00:00:00.000Z")).toBe(true);
 
     const rpc = calls.find((c) => c.url.includes("/rest/v1/rpc/run_due_recurring"))!;
     expect(rpc.method).toBe("POST");
