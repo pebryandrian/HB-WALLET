@@ -6,6 +6,7 @@ import { ProgressBar } from "@/components/ui/progress";
 import { TransactionRow } from "@/components/transaction/transaction-row";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion/reveal";
 import { ThemeQuickToggle } from "@/components/theme/theme-quick-toggle";
+import { DashboardSkeleton } from "@/components/layout/page-skeleton";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getDashboardSummary } from "@/lib/data/dashboard";
 import { formatRupiah } from "@/lib/finance/format";
@@ -129,7 +130,7 @@ async function DashboardContent({
       </Reveal>
 
       {/* Month selector */}
-      <Reveal delay={0.05}>
+      <Reveal delayMs={60}>
         <div className="mt-5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Link
@@ -160,7 +161,7 @@ async function DashboardContent({
       </Reveal>
 
       {/* Income & expense for the selected month */}
-      <Stagger className="mt-4 grid grid-cols-2 gap-3.5" delay={0.08}>
+      <Stagger className="mt-4 grid grid-cols-2 gap-3.5" delayMs={120}>
         <StaggerItem className="rounded-card border-2 border-ink bg-block-green p-5 text-ink shadow-ink">
           <p className="text-xs font-bold tracking-wide text-ink/70 uppercase">Pemasukan</p>
           <p className="tabular mt-2 font-display text-lg font-bold text-ink">
@@ -176,7 +177,7 @@ async function DashboardContent({
       </Stagger>
 
       {/* Quick actions */}
-      <Stagger className="mt-4 grid grid-cols-2 gap-3.5" delay={0.12}>
+      <Stagger className="mt-4 grid grid-cols-2 gap-3.5" delayMs={180}>
         <StaggerItem>
           <Link
             href="/transaksi/baru?type=expense"
@@ -196,7 +197,7 @@ async function DashboardContent({
       </Stagger>
 
       {/* Total budget card */}
-      <Reveal delay={0.16}>
+      <Reveal delayMs={240}>
         <Link
           href="/budget"
           className="mt-4 block rounded-card border-2 border-border bg-surface p-5 shadow-nb transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-nb-xs"
@@ -238,15 +239,18 @@ async function DashboardContent({
 
       {/* Recent transactions */}
       <section className="mt-6">
-        <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 className="text-sm font-bold tracking-wide text-muted uppercase">Transaksi terakhir</h2>
-          <Link href="/transaksi" className="text-xs font-bold text-fg underline decoration-2 underline-offset-2">
-            Lihat semua
-          </Link>
-        </div>
+        <Reveal delayMs={300}>
+          <div className="mb-3 flex items-baseline justify-between gap-3">
+            <h2 className="text-sm font-bold tracking-wide text-muted uppercase">Transaksi terakhir</h2>
+            <Link href="/transaksi" className="text-xs font-bold text-fg underline decoration-2 underline-offset-2">
+              Lihat semua
+            </Link>
+          </div>
+        </Reveal>
         {s.recentTransactions.length > 0 ? (
           <Stagger
             as="ul"
+            delayMs={360}
             className="divide-y-2 divide-border overflow-hidden rounded-card border-2 border-border bg-surface shadow-nb"
           >
             {s.recentTransactions.map((t) => (
@@ -256,10 +260,12 @@ async function DashboardContent({
             ))}
           </Stagger>
         ) : (
-          <div className="rounded-card border-2 border-dashed border-border bg-surface p-5 text-center shadow-nb-sm">
-            <p className="text-sm font-bold text-fg">Belum ada transaksi bulan ini</p>
-            <p className="mt-1.5 text-xs text-muted">Mulai catat pengeluaran atau pemasukan pertamamu.</p>
-          </div>
+          <Reveal delayMs={360}>
+            <div className="rounded-card border-2 border-dashed border-border bg-surface p-5 text-center shadow-nb-sm">
+              <p className="text-sm font-bold text-fg">Belum ada transaksi bulan ini</p>
+              <p className="mt-1.5 text-xs text-muted">Mulai catat pengeluaran atau pemasukan pertamamu.</p>
+            </div>
+          </Reveal>
         )}
       </section>
 
@@ -322,16 +328,3 @@ async function DashboardContent({
   );
 }
 
-function DashboardSkeleton() {
-  return (
-    <div className="space-y-3" aria-hidden>
-      <div className="h-6 w-32 animate-pulse rounded bg-surface-2" />
-      <div className="h-8 w-56 animate-pulse rounded-lg bg-surface-2" />
-      <div className="h-36 animate-pulse rounded-card border-2 border-border bg-surface shadow-nb" />
-      <div className="grid grid-cols-2 gap-3">
-        <div className="h-24 animate-pulse rounded-card border-2 border-border bg-surface shadow-nb" />
-        <div className="h-24 animate-pulse rounded-card border-2 border-border bg-surface shadow-nb" />
-      </div>
-    </div>
-  );
-}

@@ -9,7 +9,7 @@ import { Bell, CheckCheck, ChevronRight, RefreshCw, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/cn";
-import { EASE_OUT } from "@/lib/motion";
+import { EASE_OUT, staggerDelaySeconds } from "@/lib/motion";
 import {
   formatNotificationTime,
   notificationHref,
@@ -183,7 +183,6 @@ export function NotificationsView({ items }: { items: NotificationRow[] }) {
           </motion.div>
         ) : null}
       </AnimatePresence>
-
       {visible.length === 0 ? (
         <EmptyState
           icon={<Bell aria-hidden className="size-6" />}
@@ -193,7 +192,7 @@ export function NotificationsView({ items }: { items: NotificationRow[] }) {
       ) : (
         <ul className="space-y-3.5">
           <AnimatePresence initial={false}>
-            {visible.map((item) => {
+            {visible.map((item, index) => {
               const read = isRead(item);
               const href = notificationHref(item.kind, item.payload);
               const workingThis = busy === item.id || busy === `delete:${item.id}`;
@@ -202,8 +201,16 @@ export function NotificationsView({ items }: { items: NotificationRow[] }) {
                   key={item.id}
                   layout
                   initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, height: 0, marginTop: 0 }}
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    transition: {
+                      duration: 0.24,
+                      ease: EASE_OUT,
+                      delay: staggerDelaySeconds(index, 50),
+                    },
+                  }}
+                  exit={{ opacity: 0, height: 0, marginTop: 0, transition: { duration: 0.18, ease: EASE_OUT } }}
                   transition={{ duration: 0.24, ease: EASE_OUT }}
                   className={cn(
                     "rounded-card border-2 border-border bg-surface p-5 shadow-nb",

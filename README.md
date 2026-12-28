@@ -41,6 +41,8 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | **Impor CSV** | Halaman `/impor`: file/paste CSV (format ekspor HB Wallet atau bank/e-wallet), petakan kolom, pratinjau baris + error/duplikat, impor batch idempoten, riwayat di `imports` |
 | **Notifikasi push (PWA)** | Web Push (RFC 8291 + VAPID) di Pengaturan: aktif/nonaktif per perangkat, preferensi budget/tagihan, tombol kirim tes; service worker menampilkan & membuka tautan notifikasi |
 | **Bungkus native (Capacitor)** | Proyek Android & iOS di `android/` + `ios/` (WebView memuat server Next.js produksi), deep link OAuth `app.hbwallet.mobile://auth/callback`, ikon native, tombol kembali Android |
+| **Layar peluncuran (app launch)** | Splash logo + indikator saat aplikasi dibuka (HTML server + animasi CSS, ±350 ms), lalu konten diungkap dengan **circular reveal** dari tengah logo; muat ulang cepat (<10 dtk) melewati splash (`src/components/launch/app-launch.tsx`, `src/lib/launch.ts`) |
+| **Navigasi cepat & animasi bertahap** | Setiap rute `(app)` punya `loading.tsx` (kerangka instan saat pindah menu). Layout `(app)` tidak lagi menunggu sesi/profil: konten halaman ikut App Shell, guard + tema + jumlah notifikasi + bar offline di-stream terpisah. Konten tiap menu muncul **1 per 1** dengan jeda 50 ms/item (maks. 8 item = 400 ms) lewat `Reveal`/`Stagger` (`src/lib/motion.ts`, `src/components/motion/reveal.tsx`); pembuatan notifikasi dipindah ke `after()` |
 
 Semua fitur inti, tabel di skema, dan pembungkus native sudah tersedia. Langkah berikutnya: deploy
 produksi + uji di perangkat Android/iPhone.

@@ -72,6 +72,11 @@
   --animate-fade-in: fade-in 0.18s ease-out;
   --animate-sheet-up: sheet-up 0.26s cubic-bezier(0.22, 1, 0.36, 1);
   --animate-pop: pop 0.18s ease-out;
+  /* Layar peluncuran (app launch): CSS murni supaya sudah berjalan sejak
+     paint pertama sebelum hidrasi. */
+  --animate-launch-logo: launch-logo 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-launch-bar: launch-bar 0.3s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
+  --animate-launch-indeterminate: launch-indeterminate 1.1s ease-in-out infinite;
 
   @keyframes fade-in {
     from { opacity: 0; }
@@ -85,6 +90,18 @@
     0% { transform: scale(0.96); }
     60% { transform: scale(1.02); }
     100% { transform: scale(1); }
+  }
+  @keyframes launch-logo {
+    from { opacity: 0; transform: translateY(12px) scale(0.86); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes launch-bar {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes launch-indeterminate {
+    from { transform: translateX(-110%); }
+    to { transform: translateX(260%); }
   }
 }
 
@@ -251,4 +268,22 @@ input[type="radio"] {
 }
 .pt-safe {
   padding-top: max(env(safe-area-inset-top), 0px);
+}
+
+/* Layar peluncuran (app launch): kunci gulir hanya selama phase `splash`
+   (sebelum circular reveal dimulai) agar halaman di belakangnya tidak ikut
+   bergeser — sudah berlaku sebelum hidrasi lewat `:has()`, dan
+   `scrollbar-gutter` menjaga lebar konten tidak melompat saat kunci dilepas
+   (desktop). Kelas `hb-launch-lock` dipakai sebagai cadangan untuk browser
+   lama tanpa `:has()`. */
+html:has([data-app-launch][data-phase="splash"]),
+html.hb-launch-lock {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+/* Muat ulang cepat setelah splash (kelas dipasang skrip <head>): sembunyikan
+   overlay sejak paint pertama supaya tidak berkedip. */
+html.hb-launch-skip [data-app-launch] {
+  display: none !important;
 }

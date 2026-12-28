@@ -12,7 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Input } from "@/components/ui/field";
 import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs";
 import { cn } from "@/lib/cn";
-import { EASE_OUT } from "@/lib/motion";
+import { EASE_OUT, staggerDelaySeconds } from "@/lib/motion";
 import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
 import {
@@ -183,7 +183,12 @@ export function TransactionList({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-2.5">
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, ease: EASE_OUT }}
+        className="flex flex-wrap items-center gap-2.5"
+      >
         <div className="relative min-w-0 flex-1 basis-48">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
           <Input
@@ -215,7 +220,7 @@ export function TransactionList({
         >
           Filter{filterCount > 0 ? ` (${filterCount})` : ""}
         </Button>
-      </div>
+      </motion.div>
 
       <AnimatePresence initial={false}>
         {hasActiveFilter ? (
@@ -429,14 +434,18 @@ export function TransactionList({
         )
       ) : (
         <motion.div layout className="space-y-5">
-          {groups.map((group) => (
+          {groups.map((group, groupIndex) => (
             <motion.section
               key={group.date}
               layout
               aria-label={`Transaksi ${formatDateID(group.date)}`}
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.26, ease: EASE_OUT }}
+              transition={{
+                duration: 0.26,
+                ease: EASE_OUT,
+                delay: staggerDelaySeconds(groupIndex, 50),
+              }}
             >
               <div className="mb-2.5 flex items-baseline justify-between gap-3 px-1">
                 <h2 className="text-xs font-bold tracking-wide text-muted uppercase">
@@ -453,7 +462,7 @@ export function TransactionList({
                 </span>
               </div>
               <ul className="divide-y-2 divide-border overflow-hidden rounded-card border-2 border-border bg-surface shadow-nb">
-                {group.items.map((t) => {
+                {group.items.map((t, itemIndex) => {
                   const signed =
                     t.type === "income"
                       ? `+${formatRupiah(t.amount)}`
@@ -464,6 +473,13 @@ export function TransactionList({
                     <motion.li
                       key={t.id}
                       layout
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: 0.22,
+                        ease: EASE_OUT,
+                        delay: staggerDelaySeconds(groupIndex * 2 + itemIndex + 1, 30, 10),
+                      }}
                       className="flex items-center gap-3 px-3.5 py-3"
                     >
                       <span

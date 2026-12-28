@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { MoneyInput } from "@/components/ui/money-input";
 import { ProgressBar } from "@/components/ui/progress";
 import { cn } from "@/lib/cn";
-import { EASE_OUT } from "@/lib/motion";
+import { EASE_OUT, staggerDelaySeconds } from "@/lib/motion";
 import { budgetStatusLine } from "@/lib/finance/budget";
 import { formatRupiah } from "@/lib/finance/format";
 import { renderIcon } from "@/lib/icons";
@@ -309,7 +309,7 @@ function SharedTotal({ model, view, editable }: { model: SharedBudgetModel; view
   );
 }
 
-function SharedOwnerCard({ view }: { view: SharedBudgetView }) {
+function SharedOwnerCard({ view, index = 0 }: { view: SharedBudgetView; index?: number }) {
   const { model } = view;
   const categoryMap = new Map(model.categories.map((c) => [c.id, c]));
   const hasBudgets = Boolean(model.total) || model.categoryItems.length > 0;
@@ -319,7 +319,7 @@ function SharedOwnerCard({ view }: { view: SharedBudgetView }) {
     <motion.li
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.26, ease: EASE_OUT }}
+      transition={{ duration: 0.26, ease: EASE_OUT, delay: staggerDelaySeconds(index, 50) }}
       className="rounded-card border-2 border-border bg-surface p-5 shadow-nb"
     >
       <div className="flex items-start gap-3.5">
@@ -424,8 +424,8 @@ export function SharedBudgets({ views }: { views: SharedBudgetView[] }) {
       </div>
 
       <ul className="space-y-4">
-        {views.map((view) => (
-          <SharedOwnerCard key={view.ownerId} view={view} />
+        {views.map((view, index) => (
+          <SharedOwnerCard key={view.ownerId} view={view} index={index} />
         ))}
       </ul>
     </section>

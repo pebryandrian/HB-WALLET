@@ -108,7 +108,7 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
     <motion.div
       initial="hidden"
       animate="show"
-      variants={{ hidden: {}, show: { transition: { staggerChildren: 0.08, delayChildren: 0.06 } } }}
+      variants={{ hidden: {}, show: { transition: { staggerChildren: 0.05, delayChildren: 0.04 } } }}
       className="space-y-6"
     >
       {/* Profile */}

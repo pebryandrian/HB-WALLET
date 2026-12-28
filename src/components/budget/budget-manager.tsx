@@ -11,7 +11,7 @@ import { Field, Select } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { ProgressBar } from "@/components/ui/progress";
 import { cn } from "@/lib/cn";
-import { EASE_OUT } from "@/lib/motion";
+import { EASE_OUT, staggerDelaySeconds } from "@/lib/motion";
 import { budgetStatusLine as statusLine } from "@/lib/finance/budget";
 import { formatRupiah } from "@/lib/finance/format";
 import { renderIcon } from "@/lib/icons";
@@ -178,10 +178,12 @@ function CategoryBudgetCard({
   item,
   category,
   monthISO,
+  index = 0,
 }: {
   item: BudgetPageData["categoryItems"][number];
   category?: CategoryOption;
   monthISO: string;
+  index?: number;
 }) {
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -210,7 +212,7 @@ function CategoryBudgetCard({
       layout
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.26, ease: EASE_OUT }}
+      transition={{ duration: 0.26, ease: EASE_OUT, delay: staggerDelaySeconds(index, 50) }}
       className="rounded-card border-2 border-border bg-surface p-5 shadow-nb"
     >
       <div className="flex items-center gap-3.5">
@@ -447,12 +449,13 @@ export function BudgetManager({
         </h2>
         {data.categoryItems.length > 0 ? (
           <ul className="space-y-4">
-            {data.categoryItems.map((item) => (
+            {data.categoryItems.map((item, index) => (
               <CategoryBudgetCard
                 key={item.id}
                 item={item}
                 category={item.categoryId ? categoryMap.get(item.categoryId) : undefined}
                 monthISO={data.monthISO}
+                index={index}
               />
             ))}
           </ul>

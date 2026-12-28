@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { NotificationCountProvider } from "@/components/notifications/notification-count-provider";
+import { NotificationCountSync } from "@/components/notifications/notification-count-sync";
 import { OfflineBar } from "@/components/offline/offline-bar";
 import { ServiceWorkerRegister } from "@/components/offline/service-worker-register";
 import { ThemeSync } from "@/components/theme/theme-sync";
@@ -14,54 +15,53 @@ import { resolveChosenTheme } from "@/lib/theme";
 /**
  * Penjaga sesi untuk seluruh area aplikasi.
  *
- * Sesi dibaca di dalam <Suspense> dan lewat `getCurrentUser()`, yang menunggu
- * `connection()` lebih dulu — sehingga `Date.now()` dari validasi token
- * berjalan di request time, bukan saat prerender.
+ * Layout sengaja TIDAK menunggu sesi/profil/notifikasi: semua kerja itu ada di
+ * `<AppChrome>` di dalam `<Suspense>` tersendiri, jadi `{children}` (halaman)
+ * langsung menjadi bagian App Shell statis dan bisa di-prefetch. Saat berpindah
+ * menu, header + kerangka halaman sudah tampil sebelum query halaman selesai.
  */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <AppShell>
-      <Suspense fallback={<GuardSkeleton />}>
-        <AppGuard>{children}</AppGuard>
-      </Suspense>
+      <NotificationCountProvider>
+        <Suspense fallback={null}>
+          <AppChrome />
+        </Suspense>
+        {children}
+      </NotificationCountProvider>
     </AppShell>
   );
 }
 
-async function AppGuard({ children }: { children: React.ReactNode }) {
+/**
+ * Bagian dinamis layout: verifikasi sesi, penjaga onboarding, sinkron tema,
+ * jumlah notifikasi belum dibaca, dan bar offline. Berjalan di luar alur
+ * render halaman sehingga tidak memblokir konten.
+ */
+async function AppChrome() {
   const { supabase, user } = await getCurrentUser();
-
   if (!user) redirect("/masuk");
 
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("onboarded_at, theme, meta")
-    .eq("id", user.id)
-    .maybeSingle();
+  const [{ data: profile, error: profileError }, unreadNotifications] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("onboarded_at, theme, meta")
+      .eq("id", user.id)
+      .maybeSingle(),
+    getUnreadNotificationCount(supabase, user.id),
+  ]);
   assertNoDbError(profileError, "app layout profile");
 
   if (!profile?.onboarded_at) redirect("/onboarding");
 
   const serverTheme = resolveChosenTheme(profile.theme, profile.meta);
-  const unreadNotifications = await getUnreadNotificationCount(supabase, user.id);
 
   return (
-    <NotificationCountProvider count={unreadNotifications}>
+    <>
       <ThemeSync serverTheme={serverTheme} />
+      <NotificationCountSync count={unreadNotifications} />
       <ServiceWorkerRegister />
       <OfflineBar userId={user.id} />
-      {children}
-    </NotificationCountProvider>
-  );
-}
-
-/** Kerangka tipis selama sesi diverifikasi — bukan spinner penuh layar. */
-function GuardSkeleton() {
-  return (
-    <div className="space-y-3 py-8" aria-hidden>
-      <div className="h-9 w-48 animate-pulse rounded-lg bg-surface-2" />
-      <div className="h-4 w-72 animate-pulse rounded bg-surface-2" />
-      <div className="h-24 animate-pulse rounded-card bg-surface" />
-    </div>
+    </>
   );
 }

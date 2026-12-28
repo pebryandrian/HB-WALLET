@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { motion } from "framer-motion";
 import { Archive, Pencil, Plus, RotateCcw, Trash2, Wallet as WalletIcon } from "lucide-react";
 
+import { Reveal, Stagger, StaggerItem } from "@/components/motion/reveal";
 import { Button } from "@/components/ui/button";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
 import { Field, Input, Select } from "@/components/ui/field";
@@ -111,7 +111,7 @@ function CreateWallet() {
   );
 }
 
-function WalletCard({ wallet }: { wallet: WalletRow }) {
+function WalletCard({ wallet, index }: { wallet: WalletRow; index?: number }) {
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -131,10 +131,9 @@ function WalletCard({ wallet }: { wallet: WalletRow }) {
   }
 
   return (
-    <motion.li
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+    <StaggerItem
+      as="li"
+      index={index}
       className={cn(
         "rounded-card border-2 border-border bg-surface p-5 shadow-nb",
         wallet.archived && "opacity-70",
@@ -224,7 +223,7 @@ function WalletCard({ wallet }: { wallet: WalletRow }) {
           </Button>
         </form>
       ) : null}
-    </motion.li>
+    </StaggerItem>
   );
 }
 
@@ -234,31 +233,37 @@ export function WalletManager({ wallets }: { wallets: WalletRow[] }) {
 
   return (
     <div className="space-y-5">
-      <CreateWallet />
+      <Reveal>
+        <CreateWallet />
+      </Reveal>
 
       {active.length > 0 ? (
-        <ul className="space-y-3.5">
-          {active.map((w) => (
-            <WalletCard key={w.id} wallet={w} />
+        <Stagger as="ul" className="space-y-3.5" delayMs={50}>
+          {active.map((w, index) => (
+            <WalletCard key={w.id} wallet={w} index={index} />
           ))}
-        </ul>
+        </Stagger>
       ) : (
-        <p className="rounded-card border-2 border-dashed border-border bg-surface px-4 py-6 text-center text-sm font-medium text-muted shadow-nb-sm">
-          Belum ada dompet aktif. Tambahkan satu untuk mulai mencatat.
-        </p>
+        <Reveal delayMs={50}>
+          <p className="rounded-card border-2 border-dashed border-border bg-surface px-4 py-6 text-center text-sm font-medium text-muted shadow-nb-sm">
+            Belum ada dompet aktif. Tambahkan satu untuk mulai mencatat.
+          </p>
+        </Reveal>
       )}
 
       {archived.length > 0 ? (
-        <details className="rounded-card border-2 border-border bg-surface px-4 py-3 shadow-nb">
-          <summary className="cursor-pointer text-sm font-semibold text-muted">
-            Dompet diarsipkan ({archived.length})
-          </summary>
-          <ul className="mt-4 space-y-3">
-            {archived.map((w) => (
-              <WalletCard key={w.id} wallet={w} />
-            ))}
-          </ul>
-        </details>
+        <Reveal delayMs={100}>
+          <details className="rounded-card border-2 border-border bg-surface px-4 py-3 shadow-nb">
+            <summary className="cursor-pointer text-sm font-semibold text-muted">
+              Dompet diarsipkan ({archived.length})
+            </summary>
+            <ul className="mt-4 space-y-3">
+              {archived.map((w, index) => (
+                <WalletCard key={w.id} wallet={w} index={index} />
+              ))}
+            </ul>
+          </details>
+        </Reveal>
       ) : null}
     </div>
   );

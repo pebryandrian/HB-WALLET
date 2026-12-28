@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { motion } from "framer-motion";
 import { Archive, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 
+import { Reveal, Stagger, StaggerItem } from "@/components/motion/reveal";
 import { Button } from "@/components/ui/button";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
 import { Field, Input } from "@/components/ui/field";
@@ -158,7 +158,7 @@ function CreateCategory({
   );
 }
 
-function CategoryCard({ category }: { category: CategoryRow }) {
+function CategoryCard({ category, index }: { category: CategoryRow; index?: number }) {
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -176,10 +176,9 @@ function CategoryCard({ category }: { category: CategoryRow }) {
   }
 
   return (
-    <motion.li
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+    <StaggerItem
+      as="li"
+      index={index}
       className={cn(
         "rounded-card border-2 border-border bg-surface p-5 shadow-nb",
         category.archived && "opacity-70",
@@ -260,7 +259,7 @@ function CategoryCard({ category }: { category: CategoryRow }) {
           </Button>
         </form>
       ) : null}
-    </motion.li>
+    </StaggerItem>
   );
 }
 
@@ -271,55 +270,61 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
 
   return (
     <div className="space-y-7">
-      <section>
-        <h2 className="mb-3 text-xs font-bold tracking-wide text-muted uppercase">
-          Pengeluaran ({expense.length})
-        </h2>
-        <div className="space-y-4">
-          <CreateCategory defaultType="expense" defaultOpen={expense.length === 0} />
-          <ul className="space-y-3">
-            {expense.map((c) => (
-              <CategoryCard key={c.id} category={c} />
-            ))}
-          </ul>
-          {expense.length === 0 ? (
-            <p className="rounded-card border-2 border-dashed border-border bg-surface px-4 py-5 text-center text-sm font-medium text-muted shadow-nb-sm">
-              Belum ada kategori pengeluaran.
-            </p>
-          ) : null}
-        </div>
-      </section>
+      <Reveal>
+        <section>
+          <h2 className="mb-3 text-xs font-bold tracking-wide text-muted uppercase">
+            Pengeluaran ({expense.length})
+          </h2>
+          <div className="space-y-4">
+            <CreateCategory defaultType="expense" defaultOpen={expense.length === 0} />
+            <Stagger as="ul" className="space-y-3" delayMs={50}>
+              {expense.map((c, index) => (
+                <CategoryCard key={c.id} category={c} index={index} />
+              ))}
+            </Stagger>
+            {expense.length === 0 ? (
+              <p className="rounded-card border-2 border-dashed border-border bg-surface px-4 py-5 text-center text-sm font-medium text-muted shadow-nb-sm">
+                Belum ada kategori pengeluaran.
+              </p>
+            ) : null}
+          </div>
+        </section>
+      </Reveal>
 
-      <section>
-        <h2 className="mb-3 text-xs font-bold tracking-wide text-muted uppercase">
-          Pemasukan ({income.length})
-        </h2>
-        <div className="space-y-4">
-          <CreateCategory defaultType="income" defaultOpen={income.length === 0} />
-          <ul className="space-y-3">
-            {income.map((c) => (
-              <CategoryCard key={c.id} category={c} />
-            ))}
-          </ul>
-          {income.length === 0 ? (
-            <p className="rounded-card border-2 border-dashed border-border bg-surface px-4 py-5 text-center text-sm font-medium text-muted shadow-nb-sm">
-              Belum ada kategori pemasukan.
-            </p>
-          ) : null}
-        </div>
-      </section>
+      <Reveal delayMs={100}>
+        <section>
+          <h2 className="mb-3 text-xs font-bold tracking-wide text-muted uppercase">
+            Pemasukan ({income.length})
+          </h2>
+          <div className="space-y-4">
+            <CreateCategory defaultType="income" defaultOpen={income.length === 0} />
+            <Stagger as="ul" className="space-y-3" delayMs={50}>
+              {income.map((c, index) => (
+                <CategoryCard key={c.id} category={c} index={index} />
+              ))}
+            </Stagger>
+            {income.length === 0 ? (
+              <p className="rounded-card border-2 border-dashed border-border bg-surface px-4 py-5 text-center text-sm font-medium text-muted shadow-nb-sm">
+                Belum ada kategori pemasukan.
+              </p>
+            ) : null}
+          </div>
+        </section>
+      </Reveal>
 
       {archived.length > 0 ? (
-        <details className="rounded-card border-2 border-border bg-surface px-4 py-3 shadow-nb">
-          <summary className="cursor-pointer text-sm font-semibold text-muted">
-            Kategori diarsipkan ({archived.length})
-          </summary>
-          <ul className="mt-4 space-y-3">
-            {archived.map((c) => (
-              <CategoryCard key={c.id} category={c} />
-            ))}
-          </ul>
-        </details>
+        <Reveal delayMs={150}>
+          <details className="rounded-card border-2 border-border bg-surface px-4 py-3 shadow-nb">
+            <summary className="cursor-pointer text-sm font-semibold text-muted">
+              Kategori diarsipkan ({archived.length})
+            </summary>
+            <ul className="mt-4 space-y-3">
+              {archived.map((c, index) => (
+                <CategoryCard key={c.id} category={c} index={index} />
+              ))}
+            </ul>
+          </details>
+        </Reveal>
       ) : null}
     </div>
   );

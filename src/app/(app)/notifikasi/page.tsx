@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { NotificationsView } from "@/components/notifications/notifications-view";
@@ -28,15 +29,17 @@ async function NotificationsContent() {
   const { supabase, user } = await getCurrentUser();
   if (!user) redirect("/masuk");
 
-  // Buat notifikasi yang belum ada (idempoten). Kegagalan di sini tidak boleh
-  // menghalangi halaman menampilkan notifikasi yang sudah tersimpan.
-  try {
-    await generateNotifications(supabase, user.id);
-  } catch {
-    // diabaikan — daftar tetap dimuat di bawah
-  }
-
+  // Tampilkan notifikasi yang sudah tersimpan lebih dulu. Pembuatan
+  // notifikasi baru (idempoten, bisa mengirim push) dijalankan setelah respons
+  // selesai lewat `after()` supaya tidak menambah waktu tunggu halaman.
   const { items } = await getNotifications(supabase, user.id);
+  after(async () => {
+    try {
+      await generateNotifications(supabase, user.id);
+    } catch {
+      // diabaikan — daftar sudah tampil; percobaan berikutnya lewat tombol Periksa lagi
+    }
+  });
 
   return <NotificationsView items={items} />;
 }

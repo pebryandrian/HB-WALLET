@@ -20,7 +20,7 @@ import { Field, Input, Textarea } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs";
 import { cn } from "@/lib/cn";
-import { EASE_OUT } from "@/lib/motion";
+import { EASE_OUT, fadeUp, staggerDelaySeconds } from "@/lib/motion";
 import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
 import { debtDueLabel, debtStatus, summarizeDebts } from "@/lib/finance/debts";
@@ -167,7 +167,7 @@ function CreateDebt({ todayISO }: { todayISO: string }) {
   );
 }
 
-function DebtCard({ debt, todayISO }: { debt: DebtRow; todayISO: string }) {
+function DebtCard({ debt, todayISO, index = 0 }: { debt: DebtRow; todayISO: string; index?: number }) {
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -192,9 +192,9 @@ function DebtCard({ debt, todayISO }: { debt: DebtRow; todayISO: string }) {
 
   return (
     <motion.li
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: EASE_OUT }}
+      initial={fadeUp.initial}
+      animate={fadeUp.animate}
+      transition={{ duration: 0.24, ease: EASE_OUT, delay: staggerDelaySeconds(index, 50) }}
       className={cn(
         "rounded-card border-2 border-border bg-surface p-5 shadow-nb",
         settled && "opacity-70",
@@ -304,10 +304,16 @@ export function DebtsManager({ debts, todayISO }: { debts: DebtRow[]; todayISO: 
   const open = debts.filter((d) => !d.settled_at);
   const settled = debts.filter((d) => d.settled_at);
   const net = summary.receivableOpen - summary.debtOpen;
+  const createDelay = staggerDelaySeconds(1, 50);
 
   return (
     <div className="space-y-5">
-      <section className="flex items-start gap-3.5 rounded-card border-2 border-ink bg-accent p-5 text-ink shadow-ink-lg">
+      <motion.section
+        initial={fadeUp.initial}
+        animate={fadeUp.animate}
+        transition={{ duration: 0.24, ease: EASE_OUT }}
+        className="flex items-start gap-3.5 rounded-card border-2 border-ink bg-accent p-5 text-ink shadow-ink-lg"
+      >
         <span
           className="grid size-11 shrink-0 place-items-center rounded-xl border-2 border-ink bg-paper text-ink"
           aria-hidden
@@ -344,20 +350,31 @@ export function DebtsManager({ debts, todayISO }: { debts: DebtRow[]; todayISO: 
             </p>
           ) : null}
         </div>
-      </section>
+      </motion.section>
 
-      <CreateDebt todayISO={todayISO} />
+      <motion.div
+        initial={fadeUp.initial}
+        animate={fadeUp.animate}
+        transition={{ duration: 0.24, ease: EASE_OUT, delay: createDelay }}
+      >
+        <CreateDebt todayISO={todayISO} />
+      </motion.div>
 
       {open.length > 0 ? (
         <ul className="space-y-4">
-          {open.map((d) => (
-            <DebtCard key={d.id} debt={d} todayISO={todayISO} />
+          {open.map((d, index) => (
+            <DebtCard key={d.id} debt={d} todayISO={todayISO} index={index + 2} />
           ))}
         </ul>
       ) : debts.length === 0 ? (
-        <p className="rounded-card border-2 border-dashed border-border bg-surface px-4 py-6 text-center text-sm font-medium text-muted shadow-nb-sm">
+        <motion.p
+          initial={fadeUp.initial}
+          animate={fadeUp.animate}
+          transition={{ duration: 0.24, ease: EASE_OUT, delay: staggerDelaySeconds(2, 50) }}
+          className="rounded-card border-2 border-dashed border-border bg-surface px-4 py-6 text-center text-sm font-medium text-muted shadow-nb-sm"
+        >
           Belum ada catatan utang/piutang. Tambahkan satu kalau ada pinjaman yang perlu diingat.
-        </p>
+        </motion.p>
       ) : null}
 
       {settled.length > 0 ? (
@@ -366,8 +383,8 @@ export function DebtsManager({ debts, todayISO }: { debts: DebtRow[]; todayISO: 
             Sudah lunas ({settled.length})
           </summary>
           <ul className="mt-4 space-y-4">
-            {settled.map((d) => (
-              <DebtCard key={d.id} debt={d} todayISO={todayISO} />
+            {settled.map((d, index) => (
+              <DebtCard key={d.id} debt={d} todayISO={todayISO} index={index} />
             ))}
           </ul>
         </details>

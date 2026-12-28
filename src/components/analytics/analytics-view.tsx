@@ -65,7 +65,7 @@ const contentVariants: Variants = {
     transition: {
       duration: DURATION.base,
       ease: EASE_OUT,
-      staggerChildren: 0.035,
+      staggerChildren: 0.05,
       delayChildren: 0.04,
     },
   },
@@ -87,7 +87,7 @@ const blockVariants: Variants = {
     transition: {
       duration: DURATION.base,
       ease: EASE_OUT,
-      staggerChildren: 0.03,
+      staggerChildren: 0.05,
       delayChildren: 0.02,
     },
   },

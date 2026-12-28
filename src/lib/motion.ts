@@ -12,14 +12,40 @@ export const DURATION = {
   slow: 0.45,
 } as const;
 
+/**
+ * Sequential entrance rhythm. Every item starts `stepMs` after the previous
+ * one; after `maxStaggered` items the delay stops growing so long lists never
+ * hold content back for seconds.
+ */
+export const STAGGER_STEP_MS = 50;
+export const STAGGER_MAX_STAGGERED = 8;
+
+/** Delay in milliseconds for item `index` (clamped to `max` items). */
+export function staggerDelayMs(
+  index: number,
+  stepMs: number = STAGGER_STEP_MS,
+  max: number = STAGGER_MAX_STAGGERED,
+): number {
+  return Math.min(Math.max(index, 0), max) * stepMs;
+}
+
+/** Same delay in seconds, for Framer Motion transitions. */
+export function staggerDelaySeconds(
+  index: number,
+  stepMs: number = STAGGER_STEP_MS,
+  max: number = STAGGER_MAX_STAGGERED,
+): number {
+  return staggerDelayMs(index, stepMs, max) / 1000;
+}
+
 /** Page-level enter: gentle lift, slight scale and fade. */
 export const pageVariants = {
-  initial: { opacity: 0, y: 18, scale: 0.985 },
+  initial: { opacity: 0, y: 8, scale: 0.995 },
   animate: {
     opacity: 1,
     y: 0,
     scale: 1,
-    transition: { duration: 0.34, ease: EASE_OUT },
+    transition: { duration: 0.2, ease: EASE_OUT },
   },
 };
 

@@ -23,7 +23,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { renderIcon } from "@/lib/icons";
 import { cn } from "@/lib/cn";
-import { EASE_OUT } from "@/lib/motion";
+import { EASE_OUT, staggerDelaySeconds } from "@/lib/motion";
 import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
 import {
@@ -347,11 +347,13 @@ function RuleCard({
   wallets,
   categories,
   todayISO,
+  index = 0,
 }: {
   rule: RecurringRuleView;
   wallets: RecurringWallet[];
   categories: RecurringCategory[];
   todayISO: string;
+  index?: number;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -392,7 +394,7 @@ function RuleCard({
     <motion.li
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.24, ease: EASE_OUT, delay: staggerDelaySeconds(index, 50) }}
       className={cn(
         "overflow-hidden rounded-card border-2 border-border bg-surface p-5 shadow-nb",
         !rule.active && "opacity-70",
@@ -637,13 +639,14 @@ export function RecurringManager({
 
       {rules.length > 0 ? (
         <ul className="space-y-3.5">
-          {rules.map((rule) => (
+          {rules.map((rule, index) => (
             <RuleCard
               key={rule.id}
               rule={rule}
               wallets={wallets}
               categories={categories}
               todayISO={todayISO}
+              index={index}
             />
           ))}
         </ul>
