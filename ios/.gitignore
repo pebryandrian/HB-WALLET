@@ -8,6 +8,9 @@ xcuserdata
 # Cordova plugins for Capacitor
 capacitor-cordova-ios-plugins
 
+# Symlink SPM yang dibuat `cap sync` (menunjuk ke node_modules)
+App/CapApp-SPM/symlinks
+
 # Generated Config files
 App/App/capacitor.config.json
 App/App/config.xml

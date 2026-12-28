@@ -46,3 +46,6 @@ server.log
 server.err.log
 dev.log
 .vercel
+
+# hasil build native (AAB/APK) untuk diunggah manual ke Play Console
+/dist
