@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated native build output (Gradle intermediates, APK, copied Capacitor JS).
+    "android/**",
+    "ios/**",
   ]),
 ]);
 

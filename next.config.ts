@@ -36,6 +36,14 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
         ],
       },
+      {
+        // APK diunduh langsung dari /unduh, bukan dibuka di browser.
+        source: "/download/:file*.apk",
+        headers: [
+          { key: "Content-Type", value: "application/vnd.android.package-archive" },
+          { key: "Content-Disposition", value: "attachment; filename=\"hb-wallet-release.apk\"" },
+        ],
+      },
     ];
   },
 

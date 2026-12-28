@@ -38,6 +38,9 @@ export function LegalShell({
       </article>
 
       <footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 py-6 text-center text-xs font-medium text-muted">
+        <Link href="/unduh" className="underline decoration-2 underline-offset-2 hover:text-fg">
+          Unduh aplikasi
+        </Link>
         <Link href="/privasi" className="underline decoration-2 underline-offset-2 hover:text-fg">
           Kebijakan Privasi
         </Link>

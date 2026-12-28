@@ -71,6 +71,9 @@ export function AuthForm({ mode }: { mode: "masuk" | "daftar" }) {
         isMasuk ? (
           <>
             Belum punya akun? <AuthLink href="/daftar">Daftar</AuthLink>
+            <span className="mx-auto mt-1.5 block text-xs">
+              Pakai HP Android? <AuthLink href="/unduh">Unduh aplikasinya</AuthLink>
+            </span>
           </>
         ) : (
           <span>

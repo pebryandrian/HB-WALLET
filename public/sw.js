@@ -16,7 +16,7 @@
  *   notifikasi (hanya path internal yang diizinkan).
  */
 
-const VERSION = "v2";
+const VERSION = "v3";
 const STATIC_CACHE = `hb-wallet-static-${VERSION}`;
 const PAGE_CACHE = `hb-wallet-pages-${VERSION}`;
 const OFFLINE_URL = "/offline";
@@ -156,6 +156,8 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth/")) return;
+  // File APK (~1 MB) selalu diambil langsung dari jaringan, tidak di-cache SW.
+  if (url.pathname.startsWith("/download/")) return;
   // RSC payload / prefetch: biarkan lewat jaringan saja.
   if (request.headers.get("RSC") === "1" || url.searchParams.has("_rsc")) return;
 

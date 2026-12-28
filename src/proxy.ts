@@ -53,6 +53,6 @@ export async function proxy(request: NextRequest) {
 export const config = {
   // Lewati aset statis, route handler, dan file PWA
   matcher: [
-    "/((?!api|auth/callback|auth/native-callback|_next/static|_next/image|favicon.ico|icons|apple-icon.png|logo.png|sw.js|manifest.webmanifest).*)",
+    "/((?!api|auth/callback|auth/native-callback|_next/static|_next/image|favicon.ico|icons|apple-icon.png|logo.png|download|sw.js|manifest.webmanifest).*)",
   ],
 };

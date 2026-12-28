@@ -222,6 +222,23 @@ hb-wallet/
    - iPhone (Safari): **Share** → **Add to Home Screen**
    - Laptop (Chrome/Edge): ikon install di address bar
 
+### Unduh APK langsung (tanpa Play Store)
+
+Halaman publik `https://<domain-vercel>/unduh` menyediakan tombol unduh APK Android
+bertanda tangan (plus SHA-256 dan petunjuk pemasangan). Berkas disajikan dari
+`public/download/` dengan header `application/vnd.android.package-archive`, jadi tidak
+butuh akun/login.
+
+Setelah `gradlew.bat assembleRelease` di folder `android/`, jalankan dari root proyek:
+
+```powershell
+npm run apk:publish
+```
+
+Script (`scripts/publish-release.mjs`) menyalin APK rilis ke `public/download/`, menghapus
+APK lama, dan memperbarui `src/lib/release-info.json` (versi, ukuran, SHA-256). Halaman
+`/unduh` membaca metadata itu — cukup commit + push, Vercel deploy otomatis.
+
 ### Bungkus native dengan Capacitor (Android & iOS)
 
 Aplikasi native memakai WebView Capacitor yang **memuat server Next.js yang sudah di-deploy**
