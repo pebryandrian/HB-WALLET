@@ -2,14 +2,12 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { motion } from "framer-motion";
 import { Eye, Pencil, Settings2, Share2, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { MoneyInput } from "@/components/ui/money-input";
 import { ProgressBar } from "@/components/ui/progress";
 import { cn } from "@/lib/cn";
-import { EASE_OUT, staggerDelaySeconds } from "@/lib/motion";
 import { budgetStatusLine } from "@/lib/finance/budget";
 import { formatRupiah } from "@/lib/finance/format";
 import { renderIcon } from "@/lib/icons";
@@ -309,19 +307,14 @@ function SharedTotal({ model, view, editable }: { model: SharedBudgetModel; view
   );
 }
 
-function SharedOwnerCard({ view, index = 0 }: { view: SharedBudgetView; index?: number }) {
+function SharedOwnerCard({ view }: { view: SharedBudgetView }) {
   const { model } = view;
   const categoryMap = new Map(model.categories.map((c) => [c.id, c]));
   const hasBudgets = Boolean(model.total) || model.categoryItems.length > 0;
   const editable = view.role === "editor";
 
   return (
-    <motion.li
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.26, ease: EASE_OUT, delay: staggerDelaySeconds(index, 50) }}
-      className="rounded-card border-2 border-border bg-surface p-5 shadow-nb"
-    >
+    <li className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">
       <div className="flex items-start gap-3.5">
         <span
           className="grid size-11 shrink-0 place-items-center rounded-xl border-2 border-ink bg-block-pink font-display text-base font-bold text-ink"
@@ -381,7 +374,7 @@ function SharedOwnerCard({ view, index = 0 }: { view: SharedBudgetView; index?: 
           {view.ownerName} belum mengatur budget untuk periode ini.
         </p>
       )}
-    </motion.li>
+    </li>
   );
 }
 
@@ -423,9 +416,9 @@ export function SharedBudgets({ views }: { views: SharedBudgetView[] }) {
         </div>
       </div>
 
-      <ul className="space-y-4">
-        {views.map((view, index) => (
-          <SharedOwnerCard key={view.ownerId} view={view} index={index} />
+      <ul className="hb-stagger space-y-4">
+        {views.map((view) => (
+          <SharedOwnerCard key={view.ownerId} view={view} />
         ))}
       </ul>
     </section>

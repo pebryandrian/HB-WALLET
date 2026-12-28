@@ -7,9 +7,8 @@ import { NotificationCountSync } from "@/components/notifications/notification-c
 import { OfflineBar } from "@/components/offline/offline-bar";
 import { ServiceWorkerRegister } from "@/components/offline/service-worker-register";
 import { ThemeSync } from "@/components/theme/theme-sync";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, getViewerProfile } from "@/lib/auth/session";
 import { getUnreadNotificationCount } from "@/lib/data/notifications";
-import { assertNoDbError } from "@/lib/errors";
 import { resolveChosenTheme } from "@/lib/theme";
 
 /**
@@ -42,15 +41,10 @@ async function AppChrome() {
   const { supabase, user } = await getCurrentUser();
   if (!user) redirect("/masuk");
 
-  const [{ data: profile, error: profileError }, unreadNotifications] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("onboarded_at, theme, meta")
-      .eq("id", user.id)
-      .maybeSingle(),
+  const [profile, unreadNotifications] = await Promise.all([
+    getViewerProfile(),
     getUnreadNotificationCount(supabase, user.id),
   ]);
-  assertNoDbError(profileError, "app layout profile");
 
   if (!profile?.onboarded_at) redirect("/onboarding");
 

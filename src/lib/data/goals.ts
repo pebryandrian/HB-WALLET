@@ -57,18 +57,24 @@ export async function getGoalsPageData(supabase: SB, userId: string): Promise<Go
     return res as { data: GoalSelectRow[] | null; error: { code?: string; message?: string } | null };
   };
 
-  let goalsResult = await withSaved();
-  if (goalsResult.error && isMissingSavedColumn(goalsResult.error)) {
-    savedAvailable = false;
-    goalsResult = await legacy();
-  }
+  // Goals (with a legacy fallback) and wallets are independent queries, so run
+  // them together: the page waits for one round-trip, not two in a row.
+  const [goalsResult, { data: walletRows, error: walletError }] = await Promise.all([
+    (async () => {
+      const first = await withSaved();
+      if (first.error && isMissingSavedColumn(first.error)) {
+        savedAvailable = false;
+        return legacy();
+      }
+      return first;
+    })(),
+    supabase
+      .from("wallets")
+      .select("id, name, archived")
+      .eq("user_id", userId)
+      .order("created_at"),
+  ]);
   assertNoDbError(goalsResult.error, "goals");
-
-  const { data: walletRows, error: walletError } = await supabase
-    .from("wallets")
-    .select("id, name, archived")
-    .eq("user_id", userId)
-    .order("created_at");
   assertNoDbError(walletError, "goal wallets");
 
   const goals = (goalsResult.data ?? []).map((g) => ({

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { TransactionList } from "@/components/transaction/transaction-list";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, getViewerProfile } from "@/lib/auth/session";
 import { getTransactionsPageData } from "@/lib/data/transactions";
 import Link from "next/link";
 import { Plus } from "lucide-react";
@@ -37,9 +37,9 @@ async function TransactionsContent() {
   const { supabase, user } = await getCurrentUser();
   if (!user) redirect("/masuk");
 
-  const [{ transactions, categories }, { data: profile }] = await Promise.all([
+  const [{ transactions, categories }, profile] = await Promise.all([
     getTransactionsPageData(supabase, user.id),
-    supabase.from("profiles").select("month_start_day").eq("id", user.id).maybeSingle(),
+    getViewerProfile(),
   ]);
 
   return (

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { BudgetManager } from "@/components/budget/budget-manager";
 import { SharedBudgets } from "@/components/budget/shared-budgets";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, getViewerProfile } from "@/lib/auth/session";
 import { getBudgetPageData } from "@/lib/data/budgets";
 import { getSharedBudgets } from "@/lib/data/budget-sharing";
 import { addMonths, fiscalPeriodOf, parseISODate, periodLabel, startOfMonth, toISODate, todayOf } from "@/lib/finance/period";
@@ -34,7 +34,7 @@ async function BudgetContent({ searchParams }: { searchParams: Promise<{ month?:
 
   const monthISO = isValidMonthStart(month) ? month : undefined;
   const [data, sharedBudgets] = await Promise.all([
-    getBudgetPageData(supabase, user.id, monthISO),
+    getViewerProfile().then((profile) => getBudgetPageData(supabase, user.id, monthISO, profile)),
     getSharedBudgets(supabase, monthISO),
   ]);
   const monthStartDay = data.monthStartDay;

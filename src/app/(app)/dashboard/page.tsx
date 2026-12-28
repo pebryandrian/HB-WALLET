@@ -5,9 +5,9 @@ import { ArrowRight, Layers, Plus, Wallet } from "lucide-react";
 import { ProgressBar } from "@/components/ui/progress";
 import { TransactionRow } from "@/components/transaction/transaction-row";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion/reveal";
-import { ThemeQuickToggle } from "@/components/theme/theme-quick-toggle";
 import { DashboardSkeleton } from "@/components/layout/page-skeleton";
-import { getCurrentUser } from "@/lib/auth/session";
+import { DashboardHeader } from "./dashboard-header";
+import { getCurrentUser, getViewerProfile } from "@/lib/auth/session";
 import { getDashboardSummary } from "@/lib/data/dashboard";
 import { formatRupiah } from "@/lib/finance/format";
 import { cn } from "@/lib/cn";
@@ -28,13 +28,20 @@ export const metadata = { title: "Beranda" };
 /** Rotating block colors for the breakdown bars. */
 const BAR_COLORS = ["bg-block-pink", "bg-block-blue", "bg-block-green", "bg-accent", "bg-block-orange"];
 
-export default async function DashboardPage({
+export default function DashboardPage({
   searchParams,
 }: {
   searchParams: Promise<{ month?: string }>;
 }) {
   return (
     <div className="py-6">
+      {/*
+        Header dirender statis (bagian App Shell): judul langsung terlihat dari
+        HTML server / prefetch tanpa menunggu data. Hanya sapaan nama dan
+        inisial avatar yang di-stream lewat Suspense kecil (profil di-dedupe
+        dengan AppChrome lewat React.cache).
+      */}
+      <DashboardHeader />
       <Suspense fallback={<DashboardSkeleton />}>
         <DashboardContent searchParams={searchParams} />
       </Suspense>
@@ -50,10 +57,12 @@ async function DashboardContent({
   const { month } = await searchParams;
   const monthISO = isValidMonthStart(month) ? month : undefined;
 
-  const { supabase, user } = await getCurrentUser();
+  const [{ supabase, user }, profile] = await Promise.all([getCurrentUser(), getViewerProfile()]);
   if (!user) redirect("/masuk");
 
-  const s = await getDashboardSummary(supabase, user.id, monthISO);
+  // Profil sudah diambil bersama AppChrome (dedupe React.cache); tidak perlu
+  // query profil kedua di loader.
+  const s = await getDashboardSummary(supabase, user.id, monthISO, profile);
 
   const budgetRatio =
     s.budgetTotal && s.budgetTotal > 0 ? Math.min(999, (s.spentThisPeriod / s.budgetTotal) * 100) : 0;
@@ -72,25 +81,6 @@ async function DashboardContent({
 
   return (
     <>
-      <header className="mb-6 flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-muted">Hai, {s.name} 👋</p>
-          <h1 className="mt-1.5 font-display text-2xl leading-tight font-bold text-fg">
-            Mau catat apa hari ini?
-          </h1>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <ThemeQuickToggle />
-          <Link
-            href="/pengaturan"
-            aria-label="Buka pengaturan"
-            className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-ink bg-block-pink font-display text-sm font-bold text-ink shadow-ink-xs transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
-          >
-            {(s.name || "K").slice(0, 1).toUpperCase()}
-          </Link>
-        </div>
-      </header>
-
       {/* Balance hero — blok kuning utama */}
       <Reveal>
         <section className="hero-gradient relative overflow-hidden rounded-card border-2 border-ink p-6 text-ink shadow-ink-lg">
@@ -130,7 +120,7 @@ async function DashboardContent({
       </Reveal>
 
       {/* Month selector */}
-      <Reveal delayMs={60}>
+      <Reveal>
         <div className="mt-5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Link
@@ -161,7 +151,7 @@ async function DashboardContent({
       </Reveal>
 
       {/* Income & expense for the selected month */}
-      <Stagger className="mt-4 grid grid-cols-2 gap-3.5" delayMs={120}>
+      <Stagger className="mt-4 grid grid-cols-2 gap-3.5">
         <StaggerItem className="rounded-card border-2 border-ink bg-block-green p-5 text-ink shadow-ink">
           <p className="text-xs font-bold tracking-wide text-ink/70 uppercase">Pemasukan</p>
           <p className="tabular mt-2 font-display text-lg font-bold text-ink">
@@ -177,7 +167,7 @@ async function DashboardContent({
       </Stagger>
 
       {/* Quick actions */}
-      <Stagger className="mt-4 grid grid-cols-2 gap-3.5" delayMs={180}>
+      <Stagger className="mt-4 grid grid-cols-2 gap-3.5">
         <StaggerItem>
           <Link
             href="/transaksi/baru?type=expense"
@@ -197,7 +187,7 @@ async function DashboardContent({
       </Stagger>
 
       {/* Total budget card */}
-      <Reveal delayMs={240}>
+      <Reveal>
         <Link
           href="/budget"
           className="mt-4 block rounded-card border-2 border-border bg-surface p-5 shadow-nb transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-nb-xs"
@@ -239,7 +229,7 @@ async function DashboardContent({
 
       {/* Recent transactions */}
       <section className="mt-6">
-        <Reveal delayMs={300}>
+        <Reveal>
           <div className="mb-3 flex items-baseline justify-between gap-3">
             <h2 className="text-sm font-bold tracking-wide text-muted uppercase">Transaksi terakhir</h2>
             <Link href="/transaksi" className="text-xs font-bold text-fg underline decoration-2 underline-offset-2">
@@ -250,7 +240,6 @@ async function DashboardContent({
         {s.recentTransactions.length > 0 ? (
           <Stagger
             as="ul"
-            delayMs={360}
             className="divide-y-2 divide-border overflow-hidden rounded-card border-2 border-border bg-surface shadow-nb"
           >
             {s.recentTransactions.map((t) => (
@@ -260,7 +249,7 @@ async function DashboardContent({
             ))}
           </Stagger>
         ) : (
-          <Reveal delayMs={360}>
+          <Reveal>
             <div className="rounded-card border-2 border-dashed border-border bg-surface p-5 text-center shadow-nb-sm">
               <p className="text-sm font-bold text-fg">Belum ada transaksi bulan ini</p>
               <p className="mt-1.5 text-xs text-muted">Mulai catat pengeluaran atau pemasukan pertamamu.</p>

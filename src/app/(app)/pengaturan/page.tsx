@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { SettingsView } from "@/components/settings/settings-view";
 import { BudgetSharingManager } from "@/components/settings/budget-sharing-manager";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, getViewerProfile } from "@/lib/auth/session";
 import { getBudgetSharingData } from "@/lib/data/budget-sharing";
 
 export const metadata = { title: "Pengaturan" };
@@ -24,13 +24,10 @@ async function SettingsContent() {
   const { supabase, user } = await getCurrentUser();
   if (!user) redirect("/masuk");
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name, month_start_day")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  const sharing = await getBudgetSharingData(supabase, user.id);
+  const [profile, sharing] = await Promise.all([
+    getViewerProfile(),
+    getBudgetSharingData(supabase, user.id),
+  ]);
 
   return (
     <>

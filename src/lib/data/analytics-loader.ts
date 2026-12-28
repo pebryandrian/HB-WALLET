@@ -1,4 +1,4 @@
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, getViewerProfile } from "@/lib/auth/session";
 import { getAnalyticsPageData } from "@/lib/data/analytics";
 import { STATS_PERIODS, type StatsPeriod } from "@/lib/finance/range";
 import { toISODate, todayOf } from "@/lib/finance/period";
@@ -22,6 +22,7 @@ export async function loadAnalytics(period: StatsPeriod, rawAnchor?: string) {
 
   const anchorISO =
     rawAnchor && isRealISODate(rawAnchor) ? rawAnchor : toISODate(todayOf());
-  const data = await getAnalyticsPageData(supabase, user.id, period, anchorISO);
+  const profile = await getViewerProfile();
+  const data = await getAnalyticsPageData(supabase, user.id, period, anchorISO, profile);
   return { data, anchorISO };
 }

@@ -48,13 +48,20 @@ export async function getAnalyticsPageData(
   userId: string,
   period: StatsPeriod,
   anchorISO: string,
+  viewer?: { month_start_day: number | null } | null,
 ): Promise<AnalyticsPageData> {
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("month_start_day")
-    .eq("id", userId)
-    .maybeSingle();
-  assertNoDbError(profileError, "analytics profile");
+  // Profile is shared with the app chrome via `getViewerProfile`; only query
+  // it here when the loader is called standalone.
+  let profile = viewer;
+  if (viewer === undefined) {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("month_start_day")
+      .eq("id", userId)
+      .maybeSingle();
+    assertNoDbError(error, "analytics profile");
+    profile = (data as { month_start_day: number | null } | null) ?? null;
+  }
 
   const monthStartDay = profile?.month_start_day ?? 1;
   const window = statsWindow(period, anchorISO, monthStartDay);

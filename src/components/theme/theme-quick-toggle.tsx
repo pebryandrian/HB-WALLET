@@ -1,11 +1,9 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
 import { Moon, Sun } from "lucide-react";
 
 import { useThemePreference } from "@/components/theme/use-theme-preference";
 import { cn } from "@/lib/cn";
-import { EASE_OUT } from "@/lib/motion";
 
 /**
  * Tombol cepat ganti tema (terang ↔ gelap) untuk header halaman.
@@ -29,22 +27,13 @@ export function ThemeQuickToggle({ className }: { className?: string }) {
       )}
     >
       <span className="grid size-5 place-items-center overflow-hidden" aria-hidden>
-        <AnimatePresence initial={false} mode="wait">
-          <motion.span
-            key={theme}
-            initial={{ opacity: 0, rotate: -90, scale: 0.6 }}
-            animate={{ opacity: 1, rotate: 0, scale: 1 }}
-            exit={{ opacity: 0, rotate: 90, scale: 0.6 }}
-            transition={{ duration: 0.2, ease: EASE_OUT }}
-            className="grid place-items-center"
-          >
-            {next === "dark" ? (
-              <Moon className="size-4.5 stroke-[2.4]" />
-            ) : (
-              <Sun className="size-4.5 stroke-[2.4]" />
-            )}
-          </motion.span>
-        </AnimatePresence>
+        <span key={theme} className="hb-icon-in grid place-items-center">
+          {next === "dark" ? (
+            <Moon className="size-4.5 stroke-[2.4]" />
+          ) : (
+            <Sun className="size-4.5 stroke-[2.4]" />
+          )}
+        </span>
       </span>
     </button>
   );

@@ -2,13 +2,11 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, FileSpreadsheet, TriangleAlert, Upload, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Field, Select, Textarea } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
-import { EASE_OUT, staggerDelaySeconds } from "@/lib/motion";
 import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
 import {
@@ -122,18 +120,15 @@ function PreviewTable({ rows, wallets, categories }: {
 
   return (
     <div className="overflow-hidden rounded-card border-2 border-border bg-surface shadow-nb">
-      <ul className="divide-y-2 divide-border">
-        {rows.map((row, index) => {
+      <ul className="hb-stagger divide-y-2 divide-border">
+        {rows.map((row) => {
           const walletNew = row.walletName && !walletNames.has(row.walletName.trim().toLowerCase());
           const catNew =
             row.type !== "transfer" &&
             !categoryKeys.has(`${row.type === "income" ? "income" : "expense"}:${row.categoryName.trim().toLowerCase()}`);
           return (
-            <motion.li
+            <li
               key={row.rowNumber}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.22, ease: EASE_OUT, delay: staggerDelaySeconds(index, 30) }}
               className={cn("flex items-start gap-3 px-4 py-3", row.error && "bg-block-red/15")}
             >
               <span className="tabular mt-0.5 w-7 shrink-0 text-[11px] font-bold text-muted" aria-label={`Baris ${row.rowNumber}`}>
@@ -172,7 +167,7 @@ function PreviewTable({ rows, wallets, categories }: {
                   </p>
                 ) : null}
               </div>
-            </motion.li>
+            </li>
           );
         })}
       </ul>
@@ -461,20 +456,15 @@ export function ImportManager({
         </section>
       ) : null}
 
-      <AnimatePresence initial={false}>
-        {result?.message ? (
-          <motion.div
-            key={result.message}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.22, ease: EASE_OUT }}
-            className={cn(
-              "rounded-card border-2 border-border p-4 text-sm font-semibold shadow-nb-xs",
-              result.ok === false ? "bg-block-red text-block-danger" : "bg-block-green text-ink",
-            )}
-            role={result.ok === false ? "alert" : "status"}
-          >
+      {result?.message ? (
+        <div
+          key={result.message}
+          className={cn(
+            "hb-enter rounded-card border-2 border-border p-4 text-sm font-semibold shadow-nb-xs",
+            result.ok === false ? "bg-block-red text-block-danger" : "bg-block-green text-ink",
+          )}
+          role={result.ok === false ? "alert" : "status"}
+        >
             <div className="flex items-start gap-2.5">
               {result.ok === false ? (
                 <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -491,9 +481,8 @@ export function ImportManager({
                 <X aria-hidden className="size-4" />
               </button>
             </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+        </div>
+      ) : null}
 
       <HistoryList history={history} />
 

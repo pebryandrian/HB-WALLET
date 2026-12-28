@@ -287,3 +287,102 @@ html.hb-launch-lock {
 html.hb-launch-skip [data-app-launch] {
   display: none !important;
 }
+
+/* Entrance CSS murni: konten dari server / prefetch langsung terlihat dan
+   beranimasi tanpa menunggu hidrasi JavaScript. Fill-mode `backwards` dipakai
+   supaya setelah animasi selesai tidak ada transform tersisa (position: fixed
+   di dalam konten tetap relatif ke viewport). */
+@keyframes hb-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes hb-page-enter {
+  from { opacity: 0; transform: translateY(8px) scale(0.995); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes hb-header-enter {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes hb-slide-next {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes hb-slide-prev {
+  from { opacity: 0; transform: translateX(-20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes hb-pop {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes hb-nav-enter {
+  from { opacity: 0; transform: translateY(48px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes hb-fab-enter {
+  from { opacity: 0; transform: translateY(20px) scale(0.6); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes hb-bar-grow {
+  from { width: 0; }
+}
+@keyframes hb-icon-in {
+  from { opacity: 0; transform: rotate(-90deg) scale(0.6); }
+  to { opacity: 1; transform: rotate(0) scale(1); }
+}
+
+.hb-page-enter {
+  animation: hb-page-enter 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.hb-enter {
+  animation: hb-enter 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: var(--enter-delay, 0ms);
+}
+.hb-header-enter {
+  animation: hb-header-enter 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.hb-slide-next {
+  animation: hb-slide-next 0.24s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.hb-slide-prev {
+  animation: hb-slide-prev 0.24s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.hb-pop {
+  animation: hb-pop 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.hb-nav-enter {
+  animation: hb-nav-enter 0.34s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.hb-fab-enter {
+  animation: hb-fab-enter 0.3s cubic-bezier(0.22, 1, 0.36, 1) 0.1s backwards;
+}
+.hb-bar {
+  animation: hb-bar-grow 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.1s backwards;
+}
+.hb-icon-in {
+  animation: hb-icon-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Interaksi tekan tetap instan tanpa menunggu hidrasi Framer Motion. */
+.hb-tap {
+  transition: transform 0.12s ease;
+}
+.hb-tap:active {
+  transform: scale(0.9);
+}
+
+/* Bertahap 1 per 1: setiap anak langsung dari .hb-stagger mulai 50 ms setelah
+   anak sebelumnya, berhenti bertambah setelah 8 item (maks. 400 ms). */
+.hb-stagger > * {
+  animation: hb-enter 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--stagger-base, 0ms) + 0ms);
+}
+.hb-stagger > *:nth-child(2) { animation-delay: calc(var(--stagger-base, 0ms) + 50ms); }
+.hb-stagger > *:nth-child(3) { animation-delay: calc(var(--stagger-base, 0ms) + 100ms); }
+.hb-stagger > *:nth-child(4) { animation-delay: calc(var(--stagger-base, 0ms) + 150ms); }
+.hb-stagger > *:nth-child(5) { animation-delay: calc(var(--stagger-base, 0ms) + 200ms); }
+.hb-stagger > *:nth-child(6) { animation-delay: calc(var(--stagger-base, 0ms) + 250ms); }
+.hb-stagger > *:nth-child(7) { animation-delay: calc(var(--stagger-base, 0ms) + 300ms); }
+.hb-stagger > *:nth-child(8) { animation-delay: calc(var(--stagger-base, 0ms) + 350ms); }
+.hb-stagger > *:nth-child(n + 9) { animation-delay: calc(var(--stagger-base, 0ms) + 400ms); }

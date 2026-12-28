@@ -9,12 +9,7 @@ import { POP_SPRING } from "@/lib/motion";
 /** Tombol tambah transaksi mengambang — target #1 aplikasi ini. */
 export function QuickAddFab({ href = "/transaksi/baru" }: { href?: string }) {
   return (
-    <motion.div
-      initial={{ scale: 0, opacity: 0, y: 20 }}
-      animate={{ scale: 1, opacity: 1, y: 0 }}
-      transition={{ ...POP_SPRING, delay: 0.15 }}
-      className="pb-safe pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+max(env(safe-area-inset-bottom),0px))] z-40 mx-auto flex w-fit items-center justify-center"
-    >
+    <div className="hb-fab-enter pb-safe pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+max(env(safe-area-inset-bottom),0px))] z-40 mx-auto flex w-fit items-center justify-center">
       <Link
         href={href}
         aria-label="Catat transaksi baru"
@@ -36,6 +31,6 @@ export function QuickAddFab({ href = "/transaksi/baru" }: { href?: string }) {
           </motion.span>
         </motion.span>
       </Link>
-    </motion.div>
+    </div>
   );
 }

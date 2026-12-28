@@ -82,13 +82,21 @@ export async function getDashboardSummary(
   supabase: SB,
   userId: string,
   anchorISO?: string,
+  viewer?: { month_start_day: number | null; full_name: string | null } | null,
 ): Promise<DashboardSummary> {
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("month_start_day, full_name")
-    .eq("id", userId)
-    .maybeSingle();
-  assertNoError(profileError, "dashboard profile");
+  // The caller may pass the viewer profile already fetched by the page (shared
+  // with the app chrome through `getViewerProfile`), so we do not wait on a
+  // second profile round-trip. Without it, the loader still works standalone.
+  let profile = viewer;
+  if (viewer === undefined) {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("month_start_day, full_name")
+      .eq("id", userId)
+      .maybeSingle();
+    assertNoError(error, "dashboard profile");
+    profile = (data as { month_start_day: number | null; full_name: string | null } | null) ?? null;
+  }
 
   const monthStartDay = profile?.month_start_day ?? 1;
   const today = todayOf();

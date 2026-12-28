@@ -59,7 +59,9 @@ export async function getTransactionsPageData(supabase: SB, userId: string): Pro
       .order("created_at", { ascending: false })
       .limit(MAX_TRANSACTIONS);
 
-  const [{ data: categoryRows, error: categoryError }, { data: walletRows, error: walletError }] = await Promise.all([
+  // Categories, wallets, and the transaction list are independent queries:
+  // start all three at once instead of waiting for lookups before transactions.
+  const [categoryRes, walletRes, txnRes] = await Promise.all([
     supabase
       .from("categories")
       .select("id, name, icon, type, archived")
@@ -67,10 +69,13 @@ export async function getTransactionsPageData(supabase: SB, userId: string): Pro
       .order("type")
       .order("sort_order"),
     supabase.from("wallets").select("id, name, type, archived").eq("user_id", userId).order("created_at"),
+    buildTxnQuery(TXN_SELECT_WITH_DESC),
   ]);
+  const { data: categoryRows, error: categoryError } = categoryRes;
+  const { data: walletRows, error: walletError } = walletRes;
 
   let hasDescription = true;
-  let txnResult = await buildTxnQuery(TXN_SELECT_WITH_DESC);
+  let txnResult = txnRes;
   if (txnResult.error && isMissingDescriptionColumn(txnResult.error)) {
     hasDescription = false;
     txnResult = await buildTxnQuery(TXN_SELECT_WITHOUT_DESC);

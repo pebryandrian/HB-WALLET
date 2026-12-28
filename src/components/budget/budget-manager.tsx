@@ -11,7 +11,7 @@ import { Field, Select } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { ProgressBar } from "@/components/ui/progress";
 import { cn } from "@/lib/cn";
-import { EASE_OUT, staggerDelaySeconds } from "@/lib/motion";
+import { EASE_OUT } from "@/lib/motion";
 import { budgetStatusLine as statusLine } from "@/lib/finance/budget";
 import { formatRupiah } from "@/lib/finance/format";
 import { renderIcon } from "@/lib/icons";
@@ -178,12 +178,10 @@ function CategoryBudgetCard({
   item,
   category,
   monthISO,
-  index = 0,
 }: {
   item: BudgetPageData["categoryItems"][number];
   category?: CategoryOption;
   monthISO: string;
-  index?: number;
 }) {
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -208,13 +206,7 @@ function CategoryBudgetCard({
   }
 
   return (
-    <motion.li
-      layout
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.26, ease: EASE_OUT, delay: staggerDelaySeconds(index, 50) }}
-      className="rounded-card border-2 border-border bg-surface p-5 shadow-nb"
-    >
+    <li className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">
       <div className="flex items-center gap-3.5">
         <span className="grid size-11 shrink-0 place-items-center rounded-xl border-2 border-ink bg-block-blue text-ink">
           {renderIcon(category?.icon ?? "tag", "size-4")}
@@ -330,7 +322,7 @@ function CategoryBudgetCard({
           </motion.div>
         ) : null}
       </AnimatePresence>
-    </motion.li>
+    </li>
   );
 }
 
@@ -407,7 +399,7 @@ export function BudgetManager({
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
-        <motion.div whileTap={{ scale: 0.9 }} transition={{ type: "spring", stiffness: 420, damping: 24 }}>
+        <div className="hb-tap">
           <Link
             href={`/budget?month=${prevMonthISO}`}
             aria-label="Bulan sebelumnya"
@@ -415,19 +407,13 @@ export function BudgetManager({
           >
             <ChevronLeft aria-hidden className="size-5 stroke-[2.5]" />
           </Link>
-        </motion.div>
-        <motion.div
-          key={monthLabel}
-          initial={{ opacity: 0, y: -6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, ease: EASE_OUT }}
-          className="text-center"
-        >
+        </div>
+        <div key={monthLabel} className="hb-enter text-center">
           <p className="font-display text-xl font-bold text-fg">{monthLabel}</p>
           <p className="mt-1 text-[11px] font-medium text-muted">{data.periodRangeText}</p>
-        </motion.div>
+        </div>
         {nextMonthISO ? (
-          <motion.div whileTap={{ scale: 0.9 }} transition={{ type: "spring", stiffness: 420, damping: 24 }}>
+          <div className="hb-tap">
             <Link
               href={`/budget?month=${nextMonthISO}`}
               aria-label="Bulan berikutnya"
@@ -435,7 +421,7 @@ export function BudgetManager({
             >
               <ChevronRight aria-hidden className="size-5 stroke-[2.5]" />
             </Link>
-          </motion.div>
+          </div>
         ) : (
           <span className="size-10" aria-hidden />
         )}
@@ -448,14 +434,13 @@ export function BudgetManager({
           Budget per kategori ({data.categoryItems.length})
         </h2>
         {data.categoryItems.length > 0 ? (
-          <ul className="space-y-4">
-            {data.categoryItems.map((item, index) => (
+          <ul className="hb-stagger space-y-4">
+            {data.categoryItems.map((item) => (
               <CategoryBudgetCard
                 key={item.id}
                 item={item}
                 category={item.categoryId ? categoryMap.get(item.categoryId) : undefined}
                 monthISO={data.monthISO}
-                index={index}
               />
             ))}
           </ul>

@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
@@ -55,5 +55,28 @@ describe("sequential navigation rhythm", () => {
       .filter((dir) => !readdirSync(dir).includes("loading.tsx"))
       .map((dir) => dir.replace(APP_DIR, ""));
     expect(missing).toEqual([]);
+  });
+
+  it("keeps global entrance CSS backward-filled so finished items leave no transform behind", () => {
+    const css = readFileSync(join(process.cwd(), "src", "app", "globals.css"), "utf8");
+    // The CSS-only entrance classes animate before hydration; with `both` or
+    // `forwards` a finished animation keeps its transform and breaks
+    // position: fixed children (FAB, nav, dialogs).
+    const entranceBlock = css.slice(css.indexOf("/* Entrance CSS murni"));
+    expect(entranceBlock.length).toBeGreaterThan(200);
+    expect(entranceBlock).not.toMatch(/\b(?:both|forwards)\b;/);
+    expect(entranceBlock).not.toMatch(/\b(?:both|forwards)\s*,/);
+    for (const cls of [
+      "hb-enter",
+      "hb-stagger",
+      "hb-page-enter",
+      "hb-header-enter",
+      "hb-nav-enter",
+      "hb-fab-enter",
+      "hb-pop",
+      "hb-tap",
+    ]) {
+      expect(entranceBlock).toContain(`.${cls}`);
+    }
   });
 });

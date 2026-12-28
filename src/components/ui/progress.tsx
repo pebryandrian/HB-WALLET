@@ -1,7 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
-
 import { cn } from "@/lib/cn";
 import type { BudgetStatus } from "@/lib/finance/budget";
 
@@ -37,11 +35,9 @@ export function ProgressBar({
       aria-valuenow={Math.round(width)}
       aria-label={label}
     >
-      <motion.div
-        className={cn("h-full rounded-full", colors[status])}
-        initial={{ width: 0 }}
-        animate={{ width: `${width}%` }}
-        transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+      <div
+        className={cn("hb-bar h-full rounded-full", colors[status])}
+        style={{ width: `${width}%` }}
       />
     </div>
   );

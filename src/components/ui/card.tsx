@@ -1,17 +1,11 @@
-"use client";
-
-import { motion, type HTMLMotionProps } from "framer-motion";
+import type { HTMLAttributes } from "react";
 
 import { cn } from "@/lib/cn";
-import { EASE_OUT } from "@/lib/motion";
 
-export function Card({ className, ...rest }: HTMLMotionProps<"div">) {
+export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.28, ease: EASE_OUT }}
-      className={cn("rounded-card border-2 border-border bg-surface p-5 shadow-nb", className)}
+    <div
+      className={cn("hb-enter rounded-card border-2 border-border bg-surface p-5 shadow-nb", className)}
       {...rest}
     />
   );

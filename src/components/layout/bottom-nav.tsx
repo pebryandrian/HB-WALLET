@@ -28,12 +28,9 @@ export function BottomNav() {
   );
 
   return (
-    <motion.nav
+    <nav
       aria-label="Navigasi utama"
-      initial={{ y: 48, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ type: "spring", stiffness: 300, damping: 28 }}
-      className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t-2 border-border bg-surface"
+      className="hb-nav-enter pb-safe fixed inset-x-0 bottom-0 z-30 border-t-2 border-border bg-surface"
     >
       <ul
         ref={containerRef}
@@ -77,6 +74,6 @@ export function BottomNav() {
           );
         })}
       </ul>
-    </motion.nav>
+    </nav>
   );
 }

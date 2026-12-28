@@ -21,7 +21,7 @@ import {
   type StatsView,
   type ViewDirection,
 } from "@/lib/finance/stats-view";
-import { DURATION, EASE_OUT } from "@/lib/motion";
+import { EASE_OUT } from "@/lib/motion";
 import { renderIcon } from "@/lib/icons";
 import type { AnalyticsPageData } from "@/lib/data/analytics";
 import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs";
@@ -50,54 +50,9 @@ const IncomeExpenseChart = dynamic(
 
 const BAR_COLORS = ["bg-block-pink", "bg-block-blue", "bg-block-green", "bg-accent", "bg-block-orange"];
 
-const SWAP_DISTANCE = 20;
 const LABEL_SWAP_DISTANCE = 12;
 
-/** Whole-content swap: slides with the navigation direction, then settles. */
-const contentVariants: Variants = {
-  enter: (direction: ViewDirection) => ({
-    opacity: 0,
-    x: direction === 0 ? 0 : direction * SWAP_DISTANCE,
-  }),
-  center: {
-    opacity: 1,
-    x: 0,
-    transition: {
-      duration: DURATION.base,
-      ease: EASE_OUT,
-      staggerChildren: 0.05,
-      delayChildren: 0.04,
-    },
-  },
-  // Only the wrapper moves/fades on exit: sections stay put so the swap
-  // finishes in the wrapper's duration instead of waiting on every card.
-  exit: (direction: ViewDirection) => ({
-    opacity: 0,
-    x: direction === 0 ? 0 : direction * -SWAP_DISTANCE,
-    transition: { duration: 0.16, ease: EASE_OUT },
-  }),
-};
-
-/** Sections and cards revealed in sequence by the content wrapper's variants. */
-const blockVariants: Variants = {
-  enter: { opacity: 0, y: 12 },
-  center: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      duration: DURATION.base,
-      ease: EASE_OUT,
-      staggerChildren: 0.05,
-      delayChildren: 0.02,
-    },
-  },
-};
-
-const cardVariants: Variants = {
-  enter: { opacity: 0, y: 12 },
-  center: { opacity: 1, y: 0, transition: { duration: 0.26, ease: EASE_OUT } },
-};
-
+/** The period label swaps with the navigation direction (user interaction only). */
 const labelVariants: Variants = {
   enter: (direction: ViewDirection) => ({
     opacity: 0,
@@ -231,12 +186,7 @@ export function AnalyticsView({
   return (
     <div className="space-y-5">
       {/* Period controls */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: DURATION.base, ease: EASE_OUT }}
-        className="space-y-4"
-      >
+      <div className="hb-enter space-y-4">
         <SlidingTabs
           label="Periode statistik"
           options={PERIOD_OPTIONS}
@@ -298,7 +248,7 @@ export function AnalyticsView({
             )}
           </button>
         </div>
-      </motion.div>
+      </div>
 
       {/* Period content: dimmed while the next window loads, then swapped directionally */}
       <div
@@ -308,18 +258,25 @@ export function AnalyticsView({
           pending !== null && "opacity-60",
         )}
       >
-        <AnimatePresence mode="wait" custom={contentState.direction}>
-          <motion.div
-            key={contentState.key}
-            custom={contentState.direction}
-            variants={contentVariants}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            className="space-y-5"
-          >
+        {/*
+          CSS-only swap keyed by data window: visible from server HTML (no
+          hydration wait), and slides in the navigation direction once the
+          server commits the next window.
+        */}
+        <div
+          key={contentState.key}
+          className={cn(
+            "space-y-5",
+            contentState.direction === 1
+              ? "hb-slide-next"
+              : contentState.direction === -1
+                ? "hb-slide-prev"
+                : "hb-enter",
+          )}
+        >
+          <div className="hb-stagger space-y-5">
             {/* Summary strip */}
-            <motion.section variants={blockVariants} className="grid grid-cols-2 gap-3.5">
+            <section className="grid grid-cols-2 gap-3.5">
               {[
                 { label: "Pemasukan", value: formatRupiah(summary.income), block: "bg-block-green", className: "text-ink" },
                 { label: "Pengeluaran", value: formatRupiah(summary.expense), block: "bg-block-pink", className: "text-ink" },
@@ -331,35 +288,28 @@ export function AnalyticsView({
                 },
                 { label: "Rata-rata transaksi", value: formatRupiah(summary.average), block: "bg-accent", className: "text-ink" },
               ].map((item) => (
-                <motion.div
+                <div
                   key={item.label}
-                  variants={cardVariants}
                   className={cn("rounded-card border-2 border-ink p-5 shadow-ink", item.block)}
                 >
                   <p className="text-xs font-bold tracking-wide text-ink/70 uppercase">{item.label}</p>
                   <p className={cn("tabular mt-2 font-display text-lg font-bold", item.className)}>{item.value}</p>
-                </motion.div>
+                </div>
               ))}
-            </motion.section>
+            </section>
 
             {/* Income vs expense chart */}
-            <motion.section
-              variants={blockVariants}
-              className="rounded-card border-2 border-border bg-surface p-5 shadow-nb"
-            >
+            <section className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">
               <h2 className="font-display text-base font-bold text-fg">Pemasukan vs pengeluaran</h2>
               {hasData ? (
                 <IncomeExpenseChart data={chartData} />
               ) : (
                 <p className="mt-4 text-sm font-medium text-muted">Belum ada data untuk ditampilkan di periode ini.</p>
               )}
-            </motion.section>
+            </section>
 
             {/* Monthly comparison */}
-            <motion.section
-              variants={blockVariants}
-              className="rounded-card border-2 border-border bg-surface p-5 shadow-nb"
-            >
+            <section className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">
               <h2 className="font-display text-base font-bold text-fg">Dibanding periode sebelumnya</h2>
               <dl className="mt-4 space-y-3 text-sm">
                 <div className="flex items-center justify-between gap-2">
@@ -395,13 +345,10 @@ export function AnalyticsView({
                   </dd>
                 </div>
               </dl>
-            </motion.section>
+            </section>
 
             {/* Expense breakdown */}
-            <motion.section
-              variants={blockVariants}
-              className="rounded-card border-2 border-border bg-surface p-5 shadow-nb"
-            >
+            <section className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">
               <h2 className="font-display text-base font-bold text-fg">Ke mana uangmu pergi</h2>
               {expenseBreakdown.length === 0 ? (
                 <p className="mt-4 text-sm font-medium text-muted">Belum ada pengeluaran di periode ini.</p>
@@ -422,32 +369,27 @@ export function AnalyticsView({
                         </span>
                       </div>
                       <div className="mt-2 h-3 w-full overflow-hidden rounded-full border-2 border-border bg-surface-2">
-                        <motion.div
-                          className={cn("h-full rounded-full", BAR_COLORS[idx % BAR_COLORS.length])}
-                          initial={{ width: 0 }}
-                          animate={{ width: `${Math.min(100, item.percent)}%` }}
-                          transition={{ duration: 0.7, ease: EASE_OUT, delay: 0.15 + idx * 0.06 }}
+                        <div
+                          className={cn("hb-bar h-full rounded-full", BAR_COLORS[idx % BAR_COLORS.length])}
+                          style={{ width: `${Math.min(100, item.percent)}%`, animationDelay: `${150 + idx * 60}ms` }}
                         />
                       </div>
                     </li>
                   ))}
                 </ul>
               )}
-            </motion.section>
+            </section>
 
             {/* Transaction stats */}
-            <motion.section
-              variants={blockVariants}
-              className="rounded-card border-2 border-border bg-surface p-5 shadow-nb"
-            >
+            <section className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">
               <h2 className="font-display text-base font-bold text-fg">Statistik transaksi</h2>
               <p className="mt-3 text-sm font-medium text-muted">
                 {summary.count} transaksi · rata-rata {formatRupiah(summary.average)} · terbesar{" "}
                 {formatRupiah(summary.largest)}
               </p>
-            </motion.section>
-          </motion.div>
-        </AnimatePresence>
+            </section>
+          </div>
+        </div>
       </div>
     </div>
   );

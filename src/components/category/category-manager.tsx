@@ -277,7 +277,7 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
           </h2>
           <div className="space-y-4">
             <CreateCategory defaultType="expense" defaultOpen={expense.length === 0} />
-            <Stagger as="ul" className="space-y-3" delayMs={50}>
+            <Stagger as="ul" className="space-y-3">
               {expense.map((c, index) => (
                 <CategoryCard key={c.id} category={c} index={index} />
               ))}
@@ -291,14 +291,14 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
         </section>
       </Reveal>
 
-      <Reveal delayMs={100}>
+      <Reveal>
         <section>
           <h2 className="mb-3 text-xs font-bold tracking-wide text-muted uppercase">
             Pemasukan ({income.length})
           </h2>
           <div className="space-y-4">
             <CreateCategory defaultType="income" defaultOpen={income.length === 0} />
-            <Stagger as="ul" className="space-y-3" delayMs={50}>
+            <Stagger as="ul" className="space-y-3">
               {income.map((c, index) => (
                 <CategoryCard key={c.id} category={c} index={index} />
               ))}
@@ -313,7 +313,7 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
       </Reveal>
 
       {archived.length > 0 ? (
-        <Reveal delayMs={150}>
+        <Reveal>
           <details className="rounded-card border-2 border-border bg-surface px-4 py-3 shadow-nb">
             <summary className="cursor-pointer text-sm font-semibold text-muted">
               Kategori diarsipkan ({archived.length})

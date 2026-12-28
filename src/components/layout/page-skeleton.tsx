@@ -36,38 +36,26 @@ export function PageSkeleton({
   );
 }
 
-/** Kerangka halaman Beranda (header sapaan + isi), untuk fallback di dalam `py-6`. */
+/** Kerangka isi Beranda; header statis dirender oleh halaman / loading route. */
 export function DashboardSkeleton() {
   return (
-    <>
-      <header className="mb-6 flex items-start justify-between gap-3" aria-hidden>
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="h-4 w-28 animate-pulse rounded bg-surface-2" />
-          <div className="h-8 w-56 max-w-full animate-pulse rounded-lg bg-surface-2" />
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <div className="size-10 animate-pulse rounded-xl bg-surface-2" />
-          <div className="size-11 animate-pulse rounded-full bg-surface-2" />
-        </div>
-      </header>
-      <div className="space-y-3" aria-hidden>
-        <div className="h-40 animate-pulse rounded-card border-2 border-border bg-surface shadow-nb" />
-        <div className="flex items-center justify-between gap-3">
-          <div className="h-9 w-40 animate-pulse rounded-full bg-surface-2" />
-          <div className="h-4 w-24 animate-pulse rounded bg-surface-2" />
-        </div>
-        <div className="grid grid-cols-2 gap-3.5">
-          <div className="h-24 animate-pulse rounded-card border-2 border-border bg-surface shadow-nb" />
-          <div className="h-24 animate-pulse rounded-card border-2 border-border bg-surface shadow-nb" />
-        </div>
-        <div className="grid grid-cols-2 gap-3.5">
-          <div className="h-12 animate-pulse rounded-xl bg-surface-2" />
-          <div className="h-12 animate-pulse rounded-xl bg-surface-2" />
-        </div>
-        <div className="h-28 animate-pulse rounded-card border-2 border-border bg-surface shadow-nb" />
-        <div className="h-36 animate-pulse rounded-card border-2 border-border bg-surface shadow-nb" />
+    <div className="space-y-3" aria-hidden>
+      <div className="h-40 animate-pulse rounded-card border-2 border-border bg-surface shadow-nb" />
+      <div className="flex items-center justify-between gap-3">
+        <div className="h-9 w-40 animate-pulse rounded-full bg-surface-2" />
+        <div className="h-4 w-24 animate-pulse rounded bg-surface-2" />
       </div>
-    </>
+      <div className="grid grid-cols-2 gap-3.5">
+        <div className="h-24 animate-pulse rounded-card border-2 border-border bg-surface shadow-nb" />
+        <div className="h-24 animate-pulse rounded-card border-2 border-border bg-surface shadow-nb" />
+      </div>
+      <div className="grid grid-cols-2 gap-3.5">
+        <div className="h-12 animate-pulse rounded-xl bg-surface-2" />
+        <div className="h-12 animate-pulse rounded-xl bg-surface-2" />
+      </div>
+      <div className="h-28 animate-pulse rounded-card border-2 border-border bg-surface shadow-nb" />
+      <div className="h-36 animate-pulse rounded-card border-2 border-border bg-surface shadow-nb" />
+    </div>
   );
 }
 

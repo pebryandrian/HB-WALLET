@@ -3,13 +3,11 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
 import { Bell, CheckCheck, ChevronRight, RefreshCw, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/cn";
-import { EASE_OUT, staggerDelaySeconds } from "@/lib/motion";
 import {
   formatNotificationTime,
   notificationHref,
@@ -32,18 +30,15 @@ const KIND_BLOCK: Record<string, string> = {
 
 function Message({ ok, text }: { ok: boolean; text: string }) {
   return (
-    <motion.p
-      initial={{ opacity: 0, y: -6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2, ease: EASE_OUT }}
+    <p
       className={cn(
-        "rounded-xl border-2 border-ink px-3 py-2 text-xs font-semibold shadow-ink-xs",
+        "hb-enter rounded-xl border-2 border-ink px-3 py-2 text-xs font-semibold shadow-ink-xs",
         ok ? "bg-block-green text-ink" : "bg-block-red text-block-danger",
       )}
       role={ok ? "status" : "alert"}
     >
       {text}
-    </motion.p>
+    </p>
   );
 }
 
@@ -169,20 +164,7 @@ export function NotificationsView({ items }: { items: NotificationRow[] }) {
         </div>
       </section>
 
-      <AnimatePresence initial={false}>
-        {message ? (
-          <motion.div
-            key="notification-message"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2, ease: EASE_OUT }}
-            className="overflow-hidden"
-          >
-            <Message ok={message.ok} text={message.text} />
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+      {message ? <Message ok={message.ok} text={message.text} /> : null}
       {visible.length === 0 ? (
         <EmptyState
           icon={<Bell aria-hidden className="size-6" />}
@@ -190,33 +172,19 @@ export function NotificationsView({ items }: { items: NotificationRow[] }) {
           description="Pengingat tagihan rutin dan peringatan budget akan muncul di sini."
         />
       ) : (
-        <ul className="space-y-3.5">
-          <AnimatePresence initial={false}>
-            {visible.map((item, index) => {
-              const read = isRead(item);
-              const href = notificationHref(item.kind, item.payload);
-              const workingThis = busy === item.id || busy === `delete:${item.id}`;
-              return (
-                <motion.li
-                  key={item.id}
-                  layout
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{
-                    opacity: 1,
-                    y: 0,
-                    transition: {
-                      duration: 0.24,
-                      ease: EASE_OUT,
-                      delay: staggerDelaySeconds(index, 50),
-                    },
-                  }}
-                  exit={{ opacity: 0, height: 0, marginTop: 0, transition: { duration: 0.18, ease: EASE_OUT } }}
-                  transition={{ duration: 0.24, ease: EASE_OUT }}
-                  className={cn(
-                    "rounded-card border-2 border-border bg-surface p-5 shadow-nb",
-                    read && "opacity-80",
-                  )}
-                >
+        <ul className="hb-stagger space-y-3.5">
+          {visible.map((item) => {
+            const read = isRead(item);
+            const href = notificationHref(item.kind, item.payload);
+            const workingThis = busy === item.id || busy === `delete:${item.id}`;
+            return (
+              <li
+                key={item.id}
+                className={cn(
+                  "rounded-card border-2 border-border bg-surface p-5 shadow-nb",
+                  read && "opacity-80",
+                )}
+              >
                   <div className="flex items-start gap-3.5">
                     <span
                       className={cn(
@@ -277,10 +245,9 @@ export function NotificationsView({ items }: { items: NotificationRow[] }) {
                       Hapus
                     </Button>
                   </div>
-                </motion.li>
-              );
-            })}
-          </AnimatePresence>
+              </li>
+            );
+          })}
         </ul>
       )}
 

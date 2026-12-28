@@ -2,7 +2,6 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
 import { Bell, ChevronRight, LogOut, Palette, User } from "lucide-react";
 
 import { ThemeToggle } from "@/components/theme/theme-toggle";
@@ -14,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, Input } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
-import { EASE_OUT } from "@/lib/motion";
 import { signOut } from "@/lib/auth/actions";
 import { updateProfile, type ProfileState } from "@/lib/profile/actions";
 
@@ -22,11 +20,6 @@ type SettingsProfile = {
   full_name: string | null;
   email: string;
   month_start_day: number;
-};
-
-const sectionMotion = {
-  hidden: { opacity: 0, y: 14 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: EASE_OUT } },
 };
 
 /**
@@ -39,49 +32,27 @@ function ThemePreference() {
   return (
     <div aria-busy={pending || undefined} className="pt-1">
       <ThemeToggle onSelect={choose} />
-      <AnimatePresence initial={false}>
-        {message ? (
-          <motion.p
-            key="theme-message"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2, ease: EASE_OUT }}
-            className="mt-2 overflow-hidden text-xs font-medium text-muted"
-            role="status"
-          >
-            {message}
-          </motion.p>
-        ) : null}
-      </AnimatePresence>
+      {message ? (
+        <p className="hb-enter mt-2 text-xs font-medium text-muted" role="status">
+          {message}
+        </p>
+      ) : null}
     </div>
   );
 }
 
 function StateMessage({ state }: { state: ProfileState }) {
+  if (!state?.message) return null;
   return (
-    <AnimatePresence initial={false} mode="wait">
-      {state?.message ? (
-        <motion.div
-          key="profile-state-message"
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: "auto" }}
-          exit={{ opacity: 0, height: 0 }}
-          transition={{ duration: 0.2, ease: EASE_OUT }}
-          className="overflow-hidden"
-        >
-          <p
-            className={cn(
-              "rounded-xl border-2 border-border px-3 py-2 text-xs font-semibold shadow-nb-xs",
-              state.ok ? "bg-block-green text-ink" : "bg-block-red text-block-danger",
-            )}
-            role={state.ok ? "status" : "alert"}
-          >
-            {state.message}
-          </p>
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
+    <p
+      className={cn(
+        "hb-enter rounded-xl border-2 border-border px-3 py-2 text-xs font-semibold shadow-nb-xs",
+        state.ok ? "bg-block-green text-ink" : "bg-block-red text-block-danger",
+      )}
+      role={state.ok ? "status" : "alert"}
+    >
+      {state.message}
+    </p>
   );
 }
 
@@ -105,17 +76,9 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
   }
 
   return (
-    <motion.div
-      initial="hidden"
-      animate="show"
-      variants={{ hidden: {}, show: { transition: { staggerChildren: 0.05, delayChildren: 0.04 } } }}
-      className="space-y-6"
-    >
+    <div className="hb-stagger space-y-6">
       {/* Profile */}
-      <motion.section
-        variants={sectionMotion}
-        className="rounded-card border-2 border-border bg-surface p-5 shadow-nb"
-      >
+      <section className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">
         <div className="flex items-center gap-3">
           <span className="grid size-12 shrink-0 place-items-center rounded-xl border-2 border-ink bg-block-pink font-display text-base font-bold text-ink">
             {(profile.full_name || "K").slice(0, 1).toUpperCase()}
@@ -161,13 +124,10 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
             Simpan profil
           </Button>
         </form>
-      </motion.section>
+      </section>
 
       {/* Appearance */}
-      <motion.section
-        variants={sectionMotion}
-        className="rounded-card border-2 border-border bg-surface p-5 shadow-nb"
-      >
+      <section className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">
         <p className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-muted uppercase">
           <Palette aria-hidden className="size-3.5" /> Tampilan
         </p>
@@ -188,13 +148,10 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
             IDR
           </span>
         </div>
-      </motion.section>
+      </section>
 
       {/* Notifications */}
-      <motion.section
-        variants={sectionMotion}
-        className="rounded-card border-2 border-border bg-surface p-5 shadow-nb"
-      >
+      <section className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">
         <p className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-muted uppercase">
           <Bell aria-hidden className="size-3.5" /> Notifikasi
         </p>
@@ -225,28 +182,15 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
           </label>
         </div>
         <PushSettings />
-        <AnimatePresence initial={false}>
-          {prefMessage ? (
-            <motion.p
-              key="pref-message"
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.2, ease: EASE_OUT }}
-              className="mt-2 overflow-hidden text-xs font-medium text-muted"
-              role="status"
-            >
-              {prefMessage}
-            </motion.p>
-          ) : null}
-        </AnimatePresence>
-      </motion.section>
+        {prefMessage ? (
+          <p className="hb-enter mt-2 text-xs font-medium text-muted" role="status">
+            {prefMessage}
+          </p>
+        ) : null}
+      </section>
 
       {/* Manage */}
-      <motion.section
-        variants={sectionMotion}
-        className="overflow-hidden rounded-card border-2 border-border bg-surface shadow-nb"
-      >
+      <section className="overflow-hidden rounded-card border-2 border-border bg-surface shadow-nb">
         <Link href="/kategori" className="flex min-h-12 items-center justify-between gap-3 px-5 py-3.5 text-sm font-semibold text-fg transition hover:bg-surface-2 active:bg-surface-2">
           Kategori <ChevronRight aria-hidden className="size-4 text-fg" />
         </Link>
@@ -271,10 +215,10 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
         <Link href="/pengaturan/ubah-password" className="flex min-h-12 items-center justify-between gap-3 border-t-2 border-border px-5 py-3.5 text-sm font-semibold text-fg transition hover:bg-surface-2 active:bg-surface-2">
           Ubah password <ChevronRight aria-hidden className="size-4 text-fg" />
         </Link>
-      </motion.section>
+      </section>
 
       {/* Account */}
-      <motion.section variants={sectionMotion} className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">
+      <section className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">
         <Button
           variant="danger"
           fullWidth
@@ -283,11 +227,11 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
         >
           Keluar
         </Button>
-      </motion.section>
+      </section>
 
-      <motion.div variants={sectionMotion}>
+      <div>
         <DangerZone />
-      </motion.div>
+      </div>
 
       <p className="pb-2 text-center text-[11px] font-medium text-muted">
         HB Wallet ·{" "}
@@ -314,6 +258,6 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
         }}
         onCancel={() => setConfirmSignOut(false)}
       />
-    </motion.div>
+    </div>
   );
 }

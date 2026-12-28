@@ -238,13 +238,13 @@ export function WalletManager({ wallets }: { wallets: WalletRow[] }) {
       </Reveal>
 
       {active.length > 0 ? (
-        <Stagger as="ul" className="space-y-3.5" delayMs={50}>
+        <Stagger as="ul" className="space-y-3.5">
           {active.map((w, index) => (
             <WalletCard key={w.id} wallet={w} index={index} />
           ))}
         </Stagger>
       ) : (
-        <Reveal delayMs={50}>
+        <Reveal>
           <p className="rounded-card border-2 border-dashed border-border bg-surface px-4 py-6 text-center text-sm font-medium text-muted shadow-nb-sm">
             Belum ada dompet aktif. Tambahkan satu untuk mulai mencatat.
           </p>
@@ -252,7 +252,7 @@ export function WalletManager({ wallets }: { wallets: WalletRow[] }) {
       )}
 
       {archived.length > 0 ? (
-        <Reveal delayMs={100}>
+        <Reveal>
           <details className="rounded-card border-2 border-border bg-surface px-4 py-3 shadow-nb">
             <summary className="cursor-pointer text-sm font-semibold text-muted">
               Dompet diarsipkan ({archived.length})

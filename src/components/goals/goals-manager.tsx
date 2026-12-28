@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { motion } from "framer-motion";
 import { Archive, CalendarClock, Pencil, Plus, RotateCcw, Target, Trash2, Wallet as WalletIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -10,13 +9,9 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Field, Input } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { OptionPicker } from "@/components/ui/option-picker";
+import { enterDelay } from "@/components/motion/reveal";
 import { ProgressBar } from "@/components/ui/progress";
 import { cn } from "@/lib/cn";
-import {
-  EASE_OUT,
-  fadeUp,
-  staggerDelaySeconds,
-} from "@/lib/motion";
 import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
 import {
@@ -249,12 +244,10 @@ function GoalCard({
   goal,
   wallets,
   todayISO,
-  index = 0,
 }: {
   goal: GoalRow;
   wallets: WalletOption[];
   todayISO: string;
-  index?: number;
 }) {
   const [editing, setEditing] = useState(false);
   const [depositing, setDepositing] = useState(false);
@@ -281,10 +274,7 @@ function GoalCard({
   }
 
   return (
-    <motion.li
-      initial={fadeUp.initial}
-      animate={fadeUp.animate}
-      transition={{ duration: 0.24, ease: EASE_OUT, delay: staggerDelaySeconds(index, 50) }}
+    <li
       className={cn(
         "rounded-card border-2 border-border bg-surface p-5 shadow-nb",
         goal.archived && "opacity-70",
@@ -407,7 +397,7 @@ function GoalCard({
           </Button>
         </form>
       ) : null}
-    </motion.li>
+    </li>
   );
 }
 
@@ -426,18 +416,11 @@ export function GoalsManager({
   const totalSaved = active.reduce((sum, g) => sum + g.saved_amount, 0);
   const reached = active.filter((g) => goalStatus(g) === "tercapai").length;
 
-  // The summary card shows first; the create form and cards follow in 50 ms
-  // steps so the page appears one block at a time.
-  const createDelay = staggerDelaySeconds(1, 50);
-
+  // Summary first; the create form and cards follow in 50 ms steps so the
+  // page appears one block at a time (CSS-only, visible before hydration).
   return (
     <div className="space-y-5">
-      <motion.section
-        initial={fadeUp.initial}
-        animate={fadeUp.animate}
-        transition={{ duration: 0.24, ease: EASE_OUT }}
-        className="flex items-start gap-3.5 rounded-card border-2 border-ink bg-accent p-5 text-ink shadow-ink-lg"
-      >
+      <section className="hb-enter flex items-start gap-3.5 rounded-card border-2 border-ink bg-accent p-5 text-ink shadow-ink-lg">
         <span
           className="grid size-11 shrink-0 place-items-center rounded-xl border-2 border-ink bg-paper text-ink"
           aria-hidden
@@ -456,37 +439,22 @@ export function GoalsManager({
                 }.`}
           </p>
         </div>
-      </motion.section>
+      </section>
 
-      <motion.div
-        initial={fadeUp.initial}
-        animate={fadeUp.animate}
-        transition={{ duration: 0.24, ease: EASE_OUT, delay: createDelay }}
-      >
+      <div className="hb-enter" style={enterDelay(50)}>
         <CreateGoal wallets={wallets} todayISO={todayISO} />
-      </motion.div>
+      </div>
 
       {active.length > 0 ? (
-        <ul className="space-y-4">
-          {active.map((goal, index) => (
-            <GoalCard
-              key={goal.id}
-              goal={goal}
-              wallets={wallets}
-              todayISO={todayISO}
-              index={index + 2}
-            />
+        <ul className="hb-stagger space-y-4" style={enterDelay(100)}>
+          {active.map((goal) => (
+            <GoalCard key={goal.id} goal={goal} wallets={wallets} todayISO={todayISO} />
           ))}
         </ul>
       ) : (
-        <motion.p
-          initial={fadeUp.initial}
-          animate={fadeUp.animate}
-          transition={{ duration: 0.24, ease: EASE_OUT, delay: staggerDelaySeconds(2, 50) }}
-          className="rounded-card border-2 border-dashed border-border bg-surface px-4 py-6 text-center text-sm font-medium text-muted shadow-nb-sm"
-        >
+        <p className="hb-enter rounded-card border-2 border-dashed border-border bg-surface px-4 py-6 text-center text-sm font-medium text-muted shadow-nb-sm">
           Belum ada tujuan tabungan. Tambahkan satu untuk mulai menabung dengan target jelas.
-        </motion.p>
+        </p>
       )}
 
       {archived.length > 0 ? (
@@ -495,8 +463,8 @@ export function GoalsManager({
             Tujuan diarsipkan ({archived.length})
           </summary>
           <ul className="mt-4 space-y-4">
-            {archived.map((goal, index) => (
-              <GoalCard key={goal.id} goal={goal} wallets={wallets} todayISO={todayISO} index={index} />
+            {archived.map((goal) => (
+              <GoalCard key={goal.id} goal={goal} wallets={wallets} todayISO={todayISO} />
             ))}
           </ul>
         </details>
