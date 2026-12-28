@@ -58,13 +58,9 @@ async function DashboardContent({
     s.budgetTotal && s.budgetTotal > 0 ? Math.min(999, (s.spentThisPeriod / s.budgetTotal) * 100) : 0;
   const budgetStatus = budgetRatio >= 100 ? "lewat" : budgetRatio >= 80 ? "waspada" : "aman";
 
-  // Month navigation helpers.
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("month_start_day")
-    .eq("id", user.id)
-    .maybeSingle();
-  const monthStartDay = profile?.month_start_day ?? 1;
+  // Month navigation helpers. `monthStartDay` sudah diambil di
+  // getDashboardSummary — tidak perlu round-trip profil kedua.
+  const monthStartDay = s.monthStartDay;
   const selectedStart = startOfMonth(parseISODate(s.monthISO));
   const prevMonthISO = toISODate(addMonths(selectedStart, -1));
   const currentLabelISO = toISODate(fiscalPeriodOf(todayOf(), monthStartDay).monthStart);

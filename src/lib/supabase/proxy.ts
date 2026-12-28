@@ -29,10 +29,13 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  // PENTING: jangan sisipkan kode di antara createServerClient dan getUser()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // PENTING: jangan sisipkan kode di antara createServerClient dan pemanggilan
+  // auth di bawah. `getClaims()` memverifikasi JWT secara lokal dengan JWKS
+  // (signing key asimetris Supabase saat ini) dan hanya memanggil server Auth
+  // bila perlu — jauh lebih cepat dari `getUser()` yang selalu round-trip.
+  const { data, error } = await supabase.auth.getClaims();
+  const claims = !error ? data?.claims : null;
+  const userId = claims && typeof claims.sub === "string" ? claims.sub : null;
 
-  return { response, userId: user?.id ?? null };
+  return { response, userId };
 }

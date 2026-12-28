@@ -12,7 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "icons": "node scripts/generate-icons.mjs",
-    "native:icons": "node scripts/generate-icons.mjs && node scripts/sync-native-icons.mjs",
+    "native:icons": "node scripts/sync-native-icons.mjs",
     "apk:publish": "node scripts/publish-release.mjs",
     "cap:sync": "cap sync && node scripts/sync-native-icons.mjs",
     "cap:android": "cap sync android && node scripts/sync-native-icons.mjs && cap open android",

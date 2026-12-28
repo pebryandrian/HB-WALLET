@@ -1,65 +1,147 @@
-// Generator ikon native (Android mipmap + iOS AppIcon) dari ikon native
-// 1024x1024 yang dihasilkan `npm run icons`.
-// Jalankan setelah `npx cap sync` / `node scripts/generate-icons.mjs`:
-//   node scripts/sync-native-icons.mjs
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+// Generator ikon native (Android mipmap + splash + iOS AppIcon + ikon PWA)
+// dari logo aplikasi `public/Logo/logo (1).png` (dompet "HB" 2048x2048).
+//
+// Langkah: potong margin transparan logo (trim), lalu tempatkan di atas latar
+// krem brand (#FFF6E0) dengan ukuran yang aman untuk mask Android (lingkaran /
+// squircle) dan iOS.
+//
+// Pemakaian: npm run native:icons  (atau otomatis lewat `npm run cap:sync`)
+import { existsSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import sharp from "sharp";
+
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const icon1024 = join(root, "public", "icons", "native-1024.png");
-const fallback = join(root, "public", "icons", "maskable-512.png");
-const source = existsSync(icon1024) ? icon1024 : fallback;
-if (!existsSync(source)) {
-  console.error("Ikon sumber tidak ditemukan. Jalankan `npm run icons` dulu.");
+const res = join(root, "android", "app", "src", "main", "res");
+const iosIcon = join(root, "ios", "App", "App", "Assets.xcassets", "AppIcon.appiconset", "AppIcon-512@2x.png");
+
+const BRAND_BG = "#FFF6E0";
+const candidates = [
+  join(root, "public", "Logo", "logo (1).png"),
+  join(root, "public", "Logo", "LOGO-HBWALLET.png"),
+  join(root, "public", "Logo", "Logo-Fix.png"),
+  join(root, "public", "logo.png"),
+];
+const source = candidates.find((p) => existsSync(p));
+if (!source) {
+  console.error("Logo sumber tidak ditemukan (public/Logo/logo (1).png).");
   process.exit(1);
 }
 
-// --- Android: mipmap-* + adaptive icon foreground (latar #FFF6E0)
-const androidRes = join(root, "android", "app", "src", "main", "res");
-const androidDensities = ["mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"];
-if (existsSync(androidRes)) {
-  for (const density of androidDensities) {
-    const dir = join(androidRes, `mipmap-${density}`);
-    mkdirSync(dir, { recursive: true });
-    copyFileSync(source, join(dir, "ic_launcher.png"));
-    copyFileSync(source, join(dir, "ic_launcher_round.png"));
-    copyFileSync(source, join(dir, "ic_launcher_foreground.png"));
+/** Logo yang sudah dipangkas margin transparannya (buffer PNG). */
+const trimmedLogo = await sharp(source).trim({ threshold: 10 }).png().toBuffer();
+const logoMeta = await sharp(trimmedLogo).metadata();
+const logoW = logoMeta.width ?? 1024;
+const logoH = logoMeta.height ?? 1024;
+const aspect = logoW / logoH;
+
+/** Tempatkan logo (sudah di-trim) di tengah kanvas persegi `size` berlatar krem. */
+async function composeSquare(size, contentWidthRatio) {
+  const ratio = Math.min(1, contentWidthRatio);
+  // contentWidthRatio = lebar logo relatif terhadap sisi kanvas.
+  const targetW = Math.round(size * ratio);
+  const targetH = Math.round(targetW / aspect);
+  const logo = await sharp(trimmedLogo).resize(targetW, targetH, { fit: "fill" }).png().toBuffer();
+  return sharp({
+    create: { width: size, height: size, channels: 4, background: BRAND_BG },
+  })
+    .composite([{ input: logo, gravity: "centre" }])
+    .flatten({ background: BRAND_BG })
+    .png()
+    .toBuffer();
+}
+
+/**
+ * Foreground adaptive icon Android: kanvas 108dp transparan. Area aman untuk
+ * mask lingkaran adalah lingkaran 66dp, jadi diagonal logo dibatasi ≤ 66dp.
+ */
+async function composeAdaptiveForeground(canvasPx) {
+  const safeCircle = 66 / 108; // porsi kanvas
+  const diagRatio = Math.sqrt(1 + 1 / (aspect * aspect)); // diagonal / lebar
+  const widthRatio = safeCircle / diagRatio;
+  const targetW = Math.round(canvasPx * widthRatio);
+  const targetH = Math.round(targetW / aspect);
+  const logo = await sharp(trimmedLogo).resize(targetW, targetH, { fit: "fill" }).png().toBuffer();
+  return sharp({
+    create: { width: canvasPx, height: canvasPx, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+  })
+    .composite([{ input: logo, gravity: "centre" }])
+    .png()
+    .toBuffer();
+}
+
+async function main() {
+  console.log(`Sumber ikon: ${source.replace(root + "\\", "")}`);
+  console.log(`Logo dipangkas: ${logoW}x${logoH}`);
+
+  // --- Android: mipmap per densitas (legacy + adaptive foreground)
+  const densities = [
+    ["mdpi", 48],
+    ["hdpi", 72],
+    ["xhdpi", 96],
+    ["xxhdpi", 144],
+    ["xxxhdpi", 192],
+  ];
+  for (const [density, px] of densities) {
+    const dir = join(res, `mipmap-${density}`);
+    const legacy = await composeSquare(px, 0.74);
+    const foreground = await composeAdaptiveForeground(Math.round((px * 108) / 48));
+    writeFileSync(join(dir, "ic_launcher.png"), legacy);
+    writeFileSync(join(dir, "ic_launcher_round.png"), legacy);
+    writeFileSync(join(dir, "ic_launcher_foreground.png"), foreground);
   }
-  const colorsFile = join(androidRes, "values", "ic_launcher_background.xml");
-  if (existsSync(colorsFile)) {
+  const colorFile = join(res, "values", "ic_launcher_background.xml");
+  if (existsSync(colorFile)) {
     writeFileSync(
-      colorsFile,
+      colorFile,
       '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#FFF6E0</color>\n</resources>\n',
       "utf8",
     );
   }
-  // Adaptive icon: latar warna krem + foreground PNG ikon (bukan vektor bawaan
-  // template) supaya ikon HB Wallet tidak tertutup ikon Android bawaan.
-  for (const name of ["ic_launcher.xml", "ic_launcher_round.xml"]) {
-    const file = join(androidRes, "mipmap-anydpi-v26", name);
-    if (existsSync(file)) {
-      writeFileSync(
-        file,
-        '<?xml version="1.0" encoding="utf-8"?>\n' +
-          '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n' +
-          '    <background android:drawable="@color/ic_launcher_background"/>\n' +
-          '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n' +
-          '</adaptive-icon>\n',
-        "utf8",
-      );
-    }
+
+  // --- Splash screen: latar krem + logo di tengah (semua orientasi/densitas)
+  const splashSizes = {
+    drawable: [480, 320],
+    "drawable-land-mdpi": [480, 320],
+    "drawable-land-hdpi": [800, 480],
+    "drawable-land-xhdpi": [1280, 720],
+    "drawable-land-xxhdpi": [1600, 960],
+    "drawable-land-xxxhdpi": [1920, 1280],
+    "drawable-port-mdpi": [320, 480],
+    "drawable-port-hdpi": [480, 800],
+    "drawable-port-xhdpi": [720, 1280],
+    "drawable-port-xxhdpi": [960, 1600],
+    "drawable-port-xxxhdpi": [1280, 1920],
+  };
+  for (const [dir, [w, h]] of Object.entries(splashSizes)) {
+    const targetW = Math.round(Math.min(w, h) * 0.36);
+    const targetH = Math.round(targetW / aspect);
+    const logo = await sharp(trimmedLogo).resize(targetW, targetH, { fit: "fill" }).png().toBuffer();
+    const buffer = await sharp({ create: { width: w, height: h, channels: 4, background: BRAND_BG } })
+      .composite([{ input: logo, gravity: "centre" }])
+      .flatten({ background: BRAND_BG })
+      .png()
+      .toBuffer();
+    writeFileSync(join(res, dir, "splash.png"), buffer);
   }
-  console.log("Ikon Android disalin ke mipmap-*.");
+
+  // --- iOS: AppIcon 1024x1024 (opaque, tanpa alpha — syarat App Store)
+  if (existsSync(dirname(iosIcon))) {
+    writeFileSync(iosIcon, await composeSquare(1024, 0.68));
+  }
+
+  // --- PWA ikon
+  const publicIcons = join(root, "public", "icons");
+  if (existsSync(publicIcons)) {
+    writeFileSync(join(publicIcons, "icon-192.png"), await composeSquare(192, 0.74));
+    writeFileSync(join(publicIcons, "icon-512.png"), await composeSquare(512, 0.74));
+    writeFileSync(join(publicIcons, "maskable-512.png"), await composeSquare(512, 0.62));
+    writeFileSync(join(root, "public", "apple-icon.png"), await composeSquare(180, 0.74));
+    writeFileSync(join(publicIcons, "native-1024.png"), await composeSquare(1024, 0.68));
+  }
+
+  console.log("Ikon native (mipmap-*, splash, AppIcon iOS, ikon PWA) dibuat dari logo aplikasi.");
 }
 
-// --- iOS: AppIcon.appiconset/AppIcon-512@2x.png (1024x1024)
-const iosIcon = join(root, "ios", "App", "App", "Assets.xcassets", "AppIcon.appiconset", "AppIcon-512@2x.png");
-if (existsSync(dirname(iosIcon))) {
-  copyFileSync(source, iosIcon);
-  console.log("Ikon iOS disalin ke AppIcon.appiconset/AppIcon-512@2x.png.");
-}
-
-if (!existsSync(androidRes) && !existsSync(join(root, "ios"))) {
-  console.log("Folder native (android/ios) belum ada — jalankan `npx cap add android` / `npx cap add ios` dulu.");
-}
+await main();

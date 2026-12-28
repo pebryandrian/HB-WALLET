@@ -17,9 +17,13 @@ export async function getCurrentUser() {
   await connection();
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // `getClaims()` memverifikasi JWT (signature + exp) secara lokal dengan JWKS
+  // dan hanya menelepon server Auth bila perlu. getUser() selalu round-trip ke
+  // server Auth, padahal proxy sudah memverifikasinya di request yang sama.
+  // Subjek (`sub`) diverifikasi dari token bertanda tangan — tidak bisa dipalsukan.
+  const { data, error } = await supabase.auth.getClaims();
+  const claims = !error ? data?.claims : null;
+  const user = claims && typeof claims.sub === "string" ? { id: claims.sub, email: claims.email } : null;
 
   return { supabase, user };
 }

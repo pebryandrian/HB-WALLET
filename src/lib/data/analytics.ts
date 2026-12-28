@@ -71,17 +71,26 @@ export async function getAnalyticsPageData(
       .gte("date", toISODate(minDate))
       .lte("date", toISODate(maxDate));
 
-  const { data: categoryRows, error: categoryError } = await supabase
-    .from("categories")
-    .select("id, name, icon")
-    .eq("user_id", userId)
-    .order("sort_order");
+  // Kategori & transaksi diambil paralel (dulu berurutan → 2x round-trip).
+  // Kategori hanya dipakai setelah data terkumpul, jadi tidak perlu ditunggu lebih dulu.
+  const txQuery = async () => {
+    const first = await buildTxQuery("type, amount, date, category_id, description, note");
+    if (first.error && isMissingDescriptionColumn(first.error)) {
+      // Legacy schema (before migration 0006): fall back to the note column.
+      return buildTxQuery("type, amount, date, category_id, note");
+    }
+    return first;
+  };
 
-  let txResult = await buildTxQuery("type, amount, date, category_id, description, note");
-  if (txResult.error && isMissingDescriptionColumn(txResult.error)) {
-    // Legacy schema (before migration 0006): fall back to the note column.
-    txResult = await buildTxQuery("type, amount, date, category_id, note");
-  }
+  const [{ data: categoryRows, error: categoryError }, txResult] = await Promise.all([
+    supabase
+      .from("categories")
+      .select("id, name, icon")
+      .eq("user_id", userId)
+      .order("sort_order"),
+    txQuery(),
+  ]);
+
   const { data: txRows, error: txError } = txResult;
   assertNoDbError(txError, "analytics transactions");
   assertNoDbError(categoryError, "analytics categories");

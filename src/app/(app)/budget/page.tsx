@@ -37,13 +37,7 @@ async function BudgetContent({ searchParams }: { searchParams: Promise<{ month?:
     getBudgetPageData(supabase, user.id, monthISO),
     getSharedBudgets(supabase, monthISO),
   ]);
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("month_start_day")
-    .eq("id", user.id)
-    .maybeSingle();
-  const monthStartDay = profile?.month_start_day ?? 1;
+  const monthStartDay = data.monthStartDay;
 
   // The current label month for this user: the period containing today.
   const currentLabelISO = toISODate(fiscalPeriodOf(todayOf(), monthStartDay).monthStart);

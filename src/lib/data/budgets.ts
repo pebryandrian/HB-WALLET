@@ -25,6 +25,8 @@ export interface BudgetPageData {
   periodRangeText: string;
   monthISO: string;
   dayOfMonth: number;
+  /** Tanggal gajian pengguna (1–28) — sudah diambil bersama query lain. */
+  monthStartDay: number;
   budgets: BudgetItem[];
   total: BudgetItem | null;
   categoryItems: BudgetItem[];
@@ -161,6 +163,7 @@ export async function getBudgetPageData(
     periodRangeText: periodRangeLabel(period),
     monthISO: period.monthISO,
     dayOfMonth: monthStartDay,
+    monthStartDay,
     budgets,
     total,
     categoryItems,

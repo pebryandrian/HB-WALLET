@@ -50,6 +50,8 @@ export interface DashboardSummary {
   remaining: number;
   dailySafe: number;
   hasBudget: boolean;
+  /** Tanggal gajian pengguna (1–28) — sudah diambil bersama query profil. */
+  monthStartDay: number;
   /** Selected month for the summary cards, defaulting to the current month. */
   monthISO: string;
   monthLabel: string;
@@ -113,12 +115,24 @@ export async function getDashboardSummary(
       .order("date", { ascending: false })
       .order("created_at", { ascending: false });
 
+  // Fetch transaksi sejajar dengan query lain (bukan menunggu Promise.all
+  // selesai dulu) supaya halaman tidak menunggu dua kali round-trip berturut.
+  const txnQuery = async () => {
+    const first = await buildTxnQuery("id, type, amount, date, category_id, description, note");
+    if (first.error && isMissingDescriptionColumn(first.error)) {
+      // Legacy schema (before migration 0006): read the note column only.
+      return buildTxnQuery("id, type, amount, date, category_id, note");
+    }
+    return first;
+  };
+
   const [
     { total, wallets },
     { data: budgetRow, error: budgetError },
     { data: prevBudgetRow, error: prevBudgetError },
     { data: categoryRows, error: categoryError },
     { count: categoryCount, error: countError },
+    txnResult,
   ] = await Promise.all([
     getWalletsWithBalance(supabase, userId),
     supabase
@@ -141,6 +155,7 @@ export async function getDashboardSummary(
       .select("id", { count: "exact", head: true })
       .eq("user_id", userId)
       .eq("archived", false),
+    txnQuery(),
   ]);
 
   assertNoError(budgetError, "dashboard budget");
@@ -148,11 +163,6 @@ export async function getDashboardSummary(
   assertNoError(categoryError, "dashboard categories");
   assertNoError(countError, "dashboard category count");
 
-  let txnResult = await buildTxnQuery("id, type, amount, date, category_id, description, note");
-  if (txnResult.error && isMissingDescriptionColumn(txnResult.error)) {
-    // Legacy schema (before migration 0006): read the note column only.
-    txnResult = await buildTxnQuery("id, type, amount, date, category_id, note");
-  }
   const { data: txnRows, error: txnError } = txnResult;
   assertNoError(txnError, "dashboard transactions");
 
@@ -240,6 +250,7 @@ export async function getDashboardSummary(
     remaining: safe.remaining,
     dailySafe: safe.amount,
     hasBudget: safe.hasBudget,
+    monthStartDay,
     monthISO: period.monthISO,
     monthLabel: periodLabel(period.monthStart),
     canGoNextMonth,
