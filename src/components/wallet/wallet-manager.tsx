@@ -1,13 +1,14 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { Archive, Pencil, Plus, RotateCcw, Trash2, Wallet as WalletIcon } from "lucide-react";
+import { Archive, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 
 import { Reveal, Stagger, StaggerItem } from "@/components/motion/reveal";
 import { Button } from "@/components/ui/button";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Input } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
+import { WalletTypePicker } from "@/components/wallet/wallet-type-picker";
 import { formatRupiah } from "@/lib/finance/format";
 import {
   createWallet,
@@ -16,9 +17,10 @@ import {
   updateWallet,
   type WalletState,
 } from "@/lib/wallets/actions";
-import { WALLET_TYPE_HINT, WALLET_TYPE_LABEL, isLiability } from "@/lib/wallets/types";
+import { WALLET_TYPE_LABEL, isLiability, walletTypeIcon } from "@/lib/wallets/types";
 import type { WalletType } from "@/types/db";
 import { cn } from "@/lib/cn";
+import { renderIcon } from "@/lib/icons";
 
 export type WalletRow = {
   id: string;
@@ -29,15 +31,16 @@ export type WalletRow = {
   balance: number;
 };
 
-const WALLET_TYPES = Object.keys(WALLET_TYPE_LABEL) as WalletType[];
-
 function WalletFields({ wallet }: { wallet?: WalletRow }) {
+  const suffix = wallet?.id ?? "baru";
+  const [type, setType] = useState<WalletType>(wallet?.type ?? "cash");
+
   return (
     <>
       {wallet ? <input type="hidden" name="id" value={wallet.id} /> : null}
-      <Field label="Nama dompet" htmlFor={`name-${wallet?.id ?? "baru"}`}>
+      <Field label="Nama dompet" htmlFor={`name-${suffix}`}>
         <Input
-          id={`name-${wallet?.id ?? "baru"}`}
+          id={`name-${suffix}`}
           name="name"
           defaultValue={wallet?.name}
           placeholder="Contoh: BCA, GoPay, Dompet Harian"
@@ -46,23 +49,17 @@ function WalletFields({ wallet }: { wallet?: WalletRow }) {
         />
       </Field>
 
-      <Field label="Jenis" htmlFor={`type-${wallet?.id ?? "baru"}`}>
-        <Select id={`type-${wallet?.id ?? "baru"}`} name="type" defaultValue={wallet?.type ?? "cash"}>
-          {WALLET_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {WALLET_TYPE_LABEL[t]} — {WALLET_TYPE_HINT[t]}
-            </option>
-          ))}
-        </Select>
+      <Field label="Jenis" htmlFor={`type-${suffix}`}>
+        <WalletTypePicker id={`type-${suffix}`} value={type} onChange={setType} />
       </Field>
 
       <Field
         label="Saldo awal"
-        htmlFor={`saldo-${wallet?.id ?? "baru"}`}
+        htmlFor={`saldo-${suffix}`}
         hint="Isi saldo saat ini. Setelahnya HB Wallet menghitung sendiri dari transaksi."
       >
         <MoneyInput
-          id={`saldo-${wallet?.id ?? "baru"}`}
+          id={`saldo-${suffix}`}
           name="initial_balance"
           defaultValue={wallet?.initial_balance ?? 0}
           allowNegative
@@ -141,7 +138,7 @@ function WalletCard({ wallet, index }: { wallet: WalletRow; index?: number }) {
     >
       <div className="flex items-start gap-3">
         <span className="grid size-11 shrink-0 place-items-center rounded-xl border-2 border-ink bg-block-blue text-ink">
-          <WalletIcon aria-hidden className="size-5" />
+          {renderIcon(walletTypeIcon(wallet.type), "size-5")}
         </span>
 
         <div className="min-w-0 flex-1">
