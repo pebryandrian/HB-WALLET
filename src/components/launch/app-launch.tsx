@@ -7,6 +7,7 @@ import {
   LAUNCH_LOCK_CLASS,
   LAUNCH_SKIP_CLASS,
   LAUNCH_TIMING,
+  LAUNCH_WARM_PATH,
   readLaunchShownAt,
 } from "@/lib/launch";
 
@@ -45,6 +46,9 @@ export function AppLaunch() {
 
     const cleanups: Array<() => void> = [];
     const status = { cancelled: false, scheduled: false };
+    // Hangatkan koneksi TLS + cache JWKS server selagi splash tampil supaya
+    // query data pertama setelah reveal tidak menanggung handshake dingin.
+    fetch(LAUNCH_WARM_PATH, { cache: "no-store" }).catch(() => undefined);
     // Waktu splash mulai tampil (dicatat skrip <head>); fallback: saat mount.
     const startedAt = readLaunchShownAt() ?? Date.now();
     const elapsed = () => Math.max(0, Date.now() - startedAt);

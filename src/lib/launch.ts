@@ -10,14 +10,20 @@
  *    tengah logo sampai menutupi seluruh layar.
  * 3. Splash hilang; halaman di belakangnya sudah bisa dipakai.
  *
- * Muat ulang penuh dalam waktu singkat setelah splash tampil (mis. redirect
- * balik OAuth native atau refresh cepat) tidak menampilkan splash lagi:
- * skrip di `<head>` menambahkan `hb-launch-skip` ke `<html>` sebelum paint.
+ * Muat ulang penuh dalam waktu singkat setelah splash tampil (mis. refresh
+ * cepat) tidak menampilkan splash lagi: skrip di `<head>` menambahkan
+ * `hb-launch-skip` ke `<html>` sebelum paint. Redirect balik OAuth native
+ * memakai penanda sekali pakai `hb-launch-skip-next` (lihat `skipNextLaunch`)
+ * supaya splash yang baru selesai di halaman login tidak diulang di Beranda.
  */
 
 export const LAUNCH_SKIP_CLASS = "hb-launch-skip";
 export const LAUNCH_LOCK_CLASS = "hb-launch-lock";
 export const LAUNCH_SKIP_KEY = "hb-launch-at";
+/** Penanda sekali pakai: muat penuh berikutnya dalam sesi ini melewati splash. */
+export const LAUNCH_SKIP_NEXT_KEY = "hb-launch-skip-next";
+/** Endpoint ringan untuk memanaskan koneksi & cache JWKS saat splash tampil. */
+export const LAUNCH_WARM_PATH = "/api/auth/warm";
 /** Splash tidak diulang bila sudah tampil dalam jendela waktu ini (ms). */
 export const LAUNCH_SKIP_WINDOW_MS = 10_000;
 
@@ -36,11 +42,14 @@ export const LAUNCH_TIMING = {
 
 /**
  * Skrip inline `<head>`: tandai muat ulang cepat agar splash tidak tampil dua
- * kali, atau catat waktu splash mulai terlihat untuk hitungan durasi minimum.
+ * kali, lewati splash sekali bila penanda redirect OAuth ada, atau catat waktu
+ * splash mulai terlihat untuk hitungan durasi minimum.
  */
 export const LAUNCH_SCRIPT = `(function(){try{var k=${JSON.stringify(
   LAUNCH_SKIP_KEY,
-)},w=${LAUNCH_SKIP_WINDOW_MS},t=Number(sessionStorage.getItem(k)||0),n=Date.now();if(t>0&&n-t<w){document.documentElement.classList.add(${JSON.stringify(
+)},d=${JSON.stringify(LAUNCH_SKIP_NEXT_KEY)},w=${JSON.stringify(
+  LAUNCH_SKIP_WINDOW_MS,
+)},t=Number(sessionStorage.getItem(k)||0),n=Date.now(),s=sessionStorage.getItem(d)==="1";if(s){sessionStorage.removeItem(d);}if(s||(t>0&&n-t<w)){document.documentElement.classList.add(${JSON.stringify(
   LAUNCH_SKIP_CLASS,
 )});}else{sessionStorage.setItem(k,String(n));}}catch(e){}})();`;
 
@@ -52,5 +61,19 @@ export function readLaunchShownAt(): number | null {
     return raw > 0 ? raw : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Minta muat penuh berikutnya (dalam sesi tab/WebView yang sama) melewati
+ * splash. Dipakai sebelum redirect balik OAuth native supaya splash yang baru
+ * saja selesai di halaman login tidak diulang di halaman tujuan.
+ */
+export function skipNextLaunch(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(LAUNCH_SKIP_NEXT_KEY, "1");
+  } catch {
+    // storage tidak tersedia
   }
 }

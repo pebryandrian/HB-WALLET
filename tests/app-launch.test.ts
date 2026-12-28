@@ -37,6 +37,7 @@ const {
   LAUNCH_SKIP_KEY,
   LAUNCH_SKIP_WINDOW_MS,
   LAUNCH_TIMING,
+  skipNextLaunch,
 } = await import("@/lib/launch");
 
 const root = () => document.documentElement;
@@ -148,6 +149,28 @@ describe("AppLaunch", () => {
     // Later launch (outside the window): shown again.
     root().className = "";
     vi.setSystemTime(new Date(new Date("2026-12-28T10:00:05Z").getTime() + LAUNCH_SKIP_WINDOW_MS + 1));
+    window.eval(LAUNCH_SCRIPT);
+    expect(root().classList.contains(LAUNCH_SKIP_CLASS)).toBe(false);
+  });
+
+  it("skips exactly one upcoming load after an OAuth redirect marker", () => {
+    vi.useRealTimers();
+    vi.setSystemTime(new Date("2026-12-28T10:00:00Z"));
+    root().className = "";
+    storage.clear();
+
+    window.eval(LAUNCH_SCRIPT);
+    expect(root().classList.contains(LAUNCH_SKIP_CLASS)).toBe(false);
+
+    // Redirect balik OAuth native: minta muat berikutnya tanpa splash.
+    skipNextLaunch();
+    root().className = "";
+    vi.setSystemTime(new Date("2026-12-28T10:00:30Z")); // outside the 10s window
+    window.eval(LAUNCH_SCRIPT);
+    expect(root().classList.contains(LAUNCH_SKIP_CLASS)).toBe(true);
+    // Marker is single-use: the load after that shows the splash again.
+    root().className = "";
+    vi.setSystemTime(new Date("2026-12-28T10:00:45Z"));
     window.eval(LAUNCH_SCRIPT);
     expect(root().classList.contains(LAUNCH_SKIP_CLASS)).toBe(false);
   });

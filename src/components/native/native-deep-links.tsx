@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 
+import { skipNextLaunch } from "@/lib/launch";
 import { isNativeApp, parseNativeAuthCallback } from "@/lib/native/platform";
 
 /**
@@ -38,7 +39,9 @@ export function NativeDeepLinks() {
           return;
         }
         // Tukar code jadi sesi lewat server (cookie diset di origin yang sama),
-        // lalu reload penuh ke tujuan agar layout membaca sesi baru.
+        // lalu reload penuh ke tujuan agar layout membaca sesi baru. Splash
+        // sudah tampil di halaman login; jangan diulang di halaman tujuan.
+        skipNextLaunch();
         const target = `/auth/native-callback?code=${encodeURIComponent(callback.code)}&next=${encodeURIComponent(callback.next)}`;
         window.location.replace(target);
         return;
