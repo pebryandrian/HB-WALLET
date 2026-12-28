@@ -38,6 +38,21 @@ export function isMissingDescriptionColumn(error: unknown): boolean {
 }
 
 /**
+ * True when Postgres/PostgREST reports that `categories.bucket` does not exist
+ * yet (migration 0014 not applied). Used to keep category and budget screens
+ * working during rollout.
+ */
+export function isMissingBucketColumn(error: unknown): boolean {
+  const code = dbErrorCode(error);
+  if (code !== "42703" && code !== "PGRST204") return false;
+  const message =
+    error && typeof error === "object" && "message" in error && typeof (error as { message?: unknown }).message === "string"
+      ? (error as { message: string }).message
+      : "";
+  return /categories\.bucket|['"]bucket['"] column|column "?bucket"?/i.test(message);
+}
+
+/**
  * Throw when a read query failed. Loaders call this so route error boundaries
  * show a retry state instead of an empty page (or a wrong redirect).
  * Messages are server-side only; client components never receive them.

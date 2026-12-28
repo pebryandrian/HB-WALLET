@@ -90,15 +90,18 @@ describe("CategoryManager form", () => {
     const hiddenIcon = form.querySelector('input[type="hidden"][name="icon"]') as HTMLInputElement;
     expect(hiddenIcon.value).toBe("tag");
 
+    // Cari lewat aria-label karena label ikon "Tabungan" sama dengan label
+    // kelompok 50/30/20 untuk tabungan.
+    const iconButton = (label: string) =>
+      form.querySelector(`button[type="button"][aria-label="${label}"]`) as HTMLButtonElement | null;
+
     for (const key of CATEGORY_ICON_CHOICES) {
-      expect(within(form).getByRole("button", { name: CATEGORY_ICON_LABEL[key] })).toBeTruthy();
+      expect(iconButton(CATEGORY_ICON_LABEL[key])).toBeTruthy();
     }
 
-    fireEvent.click(within(form).getByRole("button", { name: CATEGORY_ICON_LABEL.car }));
+    fireEvent.click(iconButton(CATEGORY_ICON_LABEL.car)!);
     expect(hiddenIcon.value).toBe("car");
-    expect(
-      within(form).getByRole("button", { name: CATEGORY_ICON_LABEL.car }).getAttribute("aria-pressed"),
-    ).toBe("true");
+    expect(iconButton(CATEGORY_ICON_LABEL.car)?.getAttribute("aria-pressed")).toBe("true");
   });
 
   it("opens the create form directly when a section has no categories yet", () => {
@@ -106,5 +109,46 @@ describe("CategoryManager form", () => {
     // Empty state → both forms are already open ("Tutup form"), no click needed.
     expect(screen.getAllByRole("button", { name: "Tutup form" })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "Simpan kategori" })).toHaveLength(2);
+  });
+
+  it("lets an expense category pick a 50/30/20 bucket and hides the picker for income", () => {
+    render(h(CategoryManager, { categories: CATEGORIES }));
+    const form = openExpenseCreateForm();
+
+    const hiddenBucket = form.querySelector('input[type="hidden"][name="bucket"]') as HTMLInputElement;
+    expect(hiddenBucket.value).toBe("");
+
+    const bucketGroup = within(form).getByRole("group", { name: "Kelompok 50/30/20" });
+    fireEvent.click(within(bucketGroup).getByRole("button", { name: "Kebutuhan" }));
+    expect(hiddenBucket.value).toBe("need");
+    expect(
+      within(bucketGroup).getByRole("button", { name: "Kebutuhan" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    fireEvent.click(within(bucketGroup).getByRole("button", { name: "Keinginan" }));
+    expect(hiddenBucket.value).toBe("want");
+
+    // Pindah ke Pemasukan → pemilih kelompok hilang dan tidak ikut terkirim.
+    fireEvent.click(within(form).getByRole("button", { name: "Pemasukan" }));
+    expect(within(form).queryByRole("group", { name: "Kelompok 50/30/20" })).toBeNull();
+    expect(form.querySelector('input[type="hidden"][name="bucket"]')).toBeNull();
+  });
+
+  it("shows the current bucket badge on an expense category", () => {
+    render(
+      h(CategoryManager, {
+        categories: [
+          {
+            id: "22222222-2222-4222-8222-222222222222",
+            name: "Hiburan",
+            icon: "gamepad-2",
+            type: "expense" as const,
+            archived: false,
+            bucket: "want" as const,
+          },
+        ],
+      }),
+    );
+    expect(screen.getByText("Keinginan")).toBeTruthy();
   });
 });

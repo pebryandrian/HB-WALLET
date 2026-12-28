@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { BucketOverviewCard } from "@/components/budget/bucket-overview";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
 import { Field, Select } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -398,6 +399,12 @@ export function BudgetManager({
       </div>
 
       <TotalBudgetForm monthISO={data.monthISO} total={data.total} periodLabelText={monthLabel} />
+
+      <BucketOverviewCard
+        overview={data.bucketOverview}
+        ratios={data.bucketRatios}
+        bucketsAvailable={data.bucketsAvailable}
+      />
 
       <section className="space-y-4">
         <h2 className="text-xs font-bold tracking-wide text-muted uppercase">

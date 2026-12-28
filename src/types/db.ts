@@ -26,6 +26,8 @@ export type Category = {
   keywords: string[];
   archived: boolean;
   sort_order: number;
+  /** Kelompok 50/30/20 untuk kategori pengeluaran (null = belum dikelompokkan). */
+  bucket: Bucket | null;
   created_at: string;
   updated_at: string;
 }
@@ -226,6 +228,7 @@ export type Database = {
           keywords?: string[];
           archived?: boolean;
           sort_order?: number;
+          bucket?: Bucket | null;
           id?: string;
         },
         Partial<Category>

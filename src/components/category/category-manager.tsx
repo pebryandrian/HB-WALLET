@@ -16,8 +16,9 @@ import {
   type CategoryState,
 } from "@/lib/categories/actions";
 import { cn } from "@/lib/cn";
+import { BUCKET_META, type BucketKey } from "@/lib/finance/buckets";
 import { CATEGORY_ICON_CHOICES, CATEGORY_ICON_LABEL, renderIcon } from "@/lib/icons";
-import type { CategoryType } from "@/types/db";
+import type { Bucket, CategoryType } from "@/types/db";
 
 export type CategoryRow = {
   id: string;
@@ -25,11 +26,21 @@ export type CategoryRow = {
   icon: string;
   type: CategoryType;
   archived: boolean;
+  bucket?: Bucket | null;
 };
 
 const TYPE_OPTIONS: readonly SlidingTabOption<CategoryType>[] = [
   { value: "expense", label: "Pengeluaran" },
   { value: "income", label: "Pemasukan" },
+];
+
+type BucketChoice = BucketKey | "none";
+
+const BUCKET_CHOICES: readonly SlidingTabOption<BucketChoice>[] = [
+  { value: "none", label: "Belum" },
+  { value: "need", label: BUCKET_META.need.label },
+  { value: "want", label: BUCKET_META.want.label },
+  { value: "saving", label: BUCKET_META.saving.label },
 ];
 
 function IconPicker({
@@ -80,6 +91,7 @@ function CategoryFields({
   const suffix = category?.id ?? "baru";
   const [type, setType] = useState<CategoryType>(category?.type ?? defaultType);
   const [icon, setIcon] = useState(category?.icon ?? "tag");
+  const [bucket, setBucket] = useState<BucketChoice>(category?.bucket ?? "none");
 
   return (
     <>
@@ -105,6 +117,21 @@ function CategoryFields({
         />
         <input type="hidden" name="type" value={type} />
       </Field>
+
+      {type === "expense" ? (
+        <Field
+          label="Kelompok 50/30/20"
+          hint="Dipakai untuk ringkasan aturan 50/30/20 di halaman Budget."
+        >
+          <SlidingTabs
+            label="Kelompok 50/30/20"
+            options={BUCKET_CHOICES}
+            value={bucket}
+            onChange={setBucket}
+          />
+          <input type="hidden" name="bucket" value={bucket === "none" ? "" : bucket} />
+        </Field>
+      ) : null}
 
       <IconPicker value={icon} onChange={setIcon} />
     </>
@@ -195,6 +222,11 @@ function CategoryCard({ category, index }: { category: CategoryRow; index?: numb
         </span>
         <p className="min-w-0 flex-1 truncate text-sm font-semibold text-fg">
           {category.name}
+          {category.type === "expense" && category.bucket ? (
+            <span className="ml-2 rounded-full border-2 border-border bg-surface-2 px-2 py-0.5 text-[10px] font-bold text-muted">
+              {BUCKET_META[category.bucket].label}
+            </span>
+          ) : null}
           {category.archived ? (
             <span className="ml-2 rounded-full border-2 border-border bg-surface-2 px-2 py-0.5 text-[10px] font-bold text-muted">
               arsip
@@ -248,7 +280,7 @@ function CategoryCard({ category, index }: { category: CategoryRow; index?: numb
 
       {editing ? (
         <form
-          key={`${category.type}|${category.name}|${category.icon}`}
+          key={`${category.type}|${category.name}|${category.icon}|${category.bucket ?? ""}`}
           action={action}
           className="mt-4 flex flex-col gap-4 border-t-2 border-border pt-4"
         >

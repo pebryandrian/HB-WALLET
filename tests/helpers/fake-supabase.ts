@@ -6,6 +6,8 @@ export interface FakeDbOptions {
   errors?: Array<{ table: string; op: "insert" | "update" | "delete"; code: string; message?: string }>;
   /** Simulate a database before migration 0006 (no transactions.description column). */
   missingDescriptionColumn?: boolean;
+  /** Simulate a database before migration 0014 (no categories.bucket column). */
+  missingBucketColumn?: boolean;
   /**
    * Handler RPC palsu per nama fungsi. Fungsi yang tidak terdaftar atau tidak
    * disediakan akan gagal seperti PostgREST saat migrasinya belum diterapkan.
@@ -19,6 +21,11 @@ export interface FakeDbOptions {
 const MISSING_DESCRIPTION_ERROR = {
   code: "42703",
   message: 'column transactions.description does not exist',
+};
+
+const MISSING_BUCKET_ERROR = {
+  code: "42703",
+  message: 'column "bucket" does not exist',
 };
 
 type Filter = (row: Row) => boolean;
@@ -45,6 +52,7 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}, options:
   }
   const errors = [...(options.errors ?? [])];
   const missingDescriptionColumn = Boolean(options.missingDescriptionColumn);
+  const missingBucketColumn = Boolean(options.missingBucketColumn);
   const rpcHandlers = options.rpc ?? {};
   let idCounter = 0;
 
@@ -75,6 +83,15 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}, options:
         ((state.op === "insert" || state.op === "update") && state.payload !== null && "description" in state.payload))
     ) {
       return { data: null, error: MISSING_DESCRIPTION_ERROR, count: null };
+    }
+
+    if (
+      missingBucketColumn &&
+      name === "categories" &&
+      ((state.op === "select" && state.selectCols?.split(",").map((c) => c.trim()).includes("bucket")) ||
+        ((state.op === "insert" || state.op === "update") && state.payload !== null && "bucket" in state.payload))
+    ) {
+      return { data: null, error: MISSING_BUCKET_ERROR, count: null };
     }
 
     if (state.op === "insert") {

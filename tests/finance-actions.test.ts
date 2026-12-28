@@ -36,6 +36,7 @@ import {
 } from "@/lib/categories/actions";
 import {
   deleteCategoryBudget,
+  saveBucketRule,
   saveCategoryBudget,
   saveTotalBudget,
 } from "@/lib/budgets/actions";
@@ -215,6 +216,43 @@ describe("category actions", () => {
     const res = await deleteCategory("ffffffff-ffff-4fff-8fff-ffffffffffff");
     expect(res?.message).toBe("Data ini masih dipakai di data lain.");
   });
+
+  it("saves the 50/30/20 bucket for expense categories and clears it for income", async () => {
+    const fake = setup();
+    const created = await createCategory(undefined, form({ name: "Kopi", icon: "coffee", type: "expense", bucket: "want" }));
+    expect(created?.ok).toBe(true);
+    const createdId = fake.tables.categories.at(-1)!.id as string;
+    expect(fake.tables.categories.find((c) => c.id === createdId)).toMatchObject({ bucket: "want" });
+
+    // Switching a category to income drops the bucket even if the form still posts one.
+    expect((await updateCategory(undefined, form({ id: createdId, name: "Kopi", icon: "coffee", type: "income", bucket: "want" })))?.ok).toBe(true);
+    expect(fake.tables.categories.find((c) => c.id === createdId)).toMatchObject({ type: "income", bucket: null });
+
+    // Clearing the bucket back to "Belum" sends an empty string.
+    expect((await updateCategory(undefined, form({ id: CAT_EXPENSE, name: "Makan", icon: "utensils", type: "expense", bucket: "need" })))?.ok).toBe(true);
+    expect(fake.tables.categories.find((c) => c.id === CAT_EXPENSE)).toMatchObject({ bucket: "need" });
+    expect((await updateCategory(undefined, form({ id: CAT_EXPENSE, name: "Makan", icon: "utensils", type: "expense", bucket: "" })))?.ok).toBe(true);
+    expect(fake.tables.categories.find((c) => c.id === CAT_EXPENSE)).toMatchObject({ bucket: null });
+  });
+
+  it("rejects an unknown bucket value", async () => {
+    const fake = setup();
+    const res = await createCategory(undefined, form({ name: "Kopi", icon: "coffee", type: "expense", bucket: "emergency" }));
+    expect(res?.fields?.bucket).toEqual(expect.any(String));
+    expect(fake.tables.categories.some((c) => c.name === "Kopi")).toBe(false);
+  });
+
+  it("still saves categories when migration 0014 is not applied yet", async () => {
+    const fake = setup(baseTables(), { missingBucketColumn: true });
+    const created = await createCategory(undefined, form({ name: "Kopi", icon: "coffee", type: "expense", bucket: "want" }));
+    expect(created?.ok).toBe(true);
+    expect(created?.message).toMatch(/0014/);
+    expect(fake.tables.categories.find((c) => c.name === "Kopi")).toMatchObject({ type: "expense" });
+
+    const updated = await updateCategory(undefined, form({ id: CAT_EXPENSE, name: "Makan Baru", icon: "utensils", type: "expense", bucket: "need" }));
+    expect(updated?.ok).toBe(true);
+    expect(fake.tables.categories.find((c) => c.id === CAT_EXPENSE)).toMatchObject({ name: "Makan Baru" });
+  });
 });
 
 describe("budget actions", () => {
@@ -274,5 +312,34 @@ describe("budget actions", () => {
     expect(fake.tables.budgets.find((b) => b.id === "dddddddd-dddd-4ddd-8ddd-dddddddddddd")).toBeDefined();
     expect((await deleteCategoryBudget("cccccccc-cccc-4ccc-8ccc-cccccccccccc"))?.ok).toBe(true);
     expect(fake.tables.budgets.find((b) => b.id === "cccccccc-cccc-4ccc-8ccc-cccccccccccc")).toBeUndefined();
+  });
+
+  it("saves 50/30/20 ratios into profiles.meta while keeping other meta keys", async () => {
+    const tables = baseTables();
+    tables.profiles[0] = {
+      ...tables.profiles[0],
+      meta: { themeChosen: true, notifPrefs: { budget: true, daily: false, recurring: true } },
+    };
+    const fake = setup(tables);
+    const res = await saveBucketRule(undefined, form({ need: "60", want: "25", saving: "15" }));
+    expect(res?.ok).toBe(true);
+    expect(fake.tables.profiles[0].meta).toMatchObject({
+      themeChosen: true,
+      notifPrefs: { budget: true, daily: false, recurring: true },
+      bucketRule: { need: 60, want: 25, saving: 15 },
+    });
+  });
+
+  it("rejects 50/30/20 ratios that do not add up to 100", async () => {
+    const fake = setup();
+    const res = await saveBucketRule(undefined, form({ need: "50", want: "30", saving: "30" }));
+    expect(res?.fields?._form).toMatch(/100%/);
+    expect(fake.tables.profiles[0].meta).toBeUndefined();
+  });
+
+  it("requires a session for saveBucketRule", async () => {
+    const fake = setup();
+    state.current = { userId: null, supabase: fake.supabase };
+    expect((await saveBucketRule(undefined, form({ need: "50", want: "30", saving: "20" })))?.message).toMatch(/sesi habis/i);
   });
 });

@@ -1,6 +1,7 @@
 import type { Category, Transaction, Wallet } from "@/types/db";
 import { balanceMap, type TxLike } from "@/lib/finance/balances";
-import { assertNoDbError } from "@/lib/errors";
+import { normalizeBucket } from "@/lib/finance/buckets";
+import { assertNoDbError, isMissingBucketColumn } from "@/lib/errors";
 
 type TxnRow = Pick<
   Transaction,
@@ -51,9 +52,15 @@ export async function getCategories(
     .eq("user_id", userId)
     .order("type")
     .order("sort_order");
+
+  if (error && isMissingBucketColumn(error)) {
+    // Sebelum migrasi 0014: `select("*")` tidak menyertakan bucket dan tetap
+    // jalan, jadi cukup anggap semua kategori belum dikelompokkan.
+    return ((data ?? []) as Category[]).map((c) => ({ ...c, bucket: c.bucket ?? null }));
+  }
   assertNoDbError(error, "categories");
 
-  return (data ?? []) as Category[];
+  return ((data ?? []) as Category[]).map((c) => ({ ...c, bucket: normalizeBucket(c.bucket) }));
 }
 
 /** Ringkasan cepat untuk dashboard: jumlah dompet & kategori aktif. */

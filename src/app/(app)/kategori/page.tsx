@@ -36,6 +36,7 @@ async function CategoryContent() {
         icon: c.icon,
         type: c.type,
         archived: c.archived,
+        bucket: c.bucket,
       }))}
     />
   );

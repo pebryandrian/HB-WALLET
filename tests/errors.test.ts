@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dbErrorCode, isMissingDescriptionColumn, isUniqueViolation, mapDbError } from "@/lib/errors";
+import { dbErrorCode, isMissingBucketColumn, isMissingDescriptionColumn, isUniqueViolation, mapDbError } from "@/lib/errors";
 
 describe("db error helpers", () => {
   it("extracts string codes only", () => {
@@ -19,6 +19,17 @@ describe("db error helpers", () => {
     expect(isMissingDescriptionColumn({ code: "23505", message: "column transactions.description does not exist" })).toBe(false);
     expect(isMissingDescriptionColumn({ code: "42703" })).toBe(false);
     expect(isMissingDescriptionColumn(null)).toBe(false);
+  });
+
+  it("detects missing bucket column errors only", () => {
+    expect(isMissingBucketColumn({ code: "42703", message: 'column "bucket" does not exist' })).toBe(true);
+    expect(isMissingBucketColumn({ code: "42703", message: "column categories.bucket does not exist" })).toBe(true);
+    expect(
+      isMissingBucketColumn({ code: "PGRST204", message: "Could not find the 'bucket' column of 'categories' in the schema cache" }),
+    ).toBe(true);
+    expect(isMissingBucketColumn({ code: "42703", message: "column categories.other does not exist" })).toBe(false);
+    expect(isMissingBucketColumn({ code: "23505", message: "column bucket" })).toBe(false);
+    expect(isMissingBucketColumn(null)).toBe(false);
   });
 
   it("detects unique violations", () => {

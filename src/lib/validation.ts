@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { BUCKET_KEYS } from "@/lib/finance/buckets";
+
 export const TRANSACTION_TYPES = ["expense", "income", "transfer"] as const;
 export const CATEGORY_TYPES = ["expense", "income"] as const;
 export const WALLET_TYPES = ["cash", "bank", "ewallet", "credit_card", "paylater"] as const;
@@ -63,6 +65,7 @@ export const categorySchema = z.object({
   name: z.string().trim().min(1, "Nama kategori wajib diisi").max(40, "Maksimal 40 karakter"),
   icon: z.string().min(1).max(40).default("tag"),
   type: z.enum(CATEGORY_TYPES, { error: "Pilih jenis kategori" }),
+  bucket: z.enum(BUCKET_KEYS, { error: "Kelompok 50/30/20 tidak valid" }).nullable().optional(),
   archived: z.boolean().optional(),
 });
 
@@ -106,6 +109,30 @@ export const budgetSchema = z.object({
     .max(MAX_AMOUNT, "Budget terlalu besar"),
   rollover: z.boolean().default(false),
 });
+
+const bucketPercent = z
+  .number({ error: "Porsi harus angka" })
+  .int("Porsi harus bilangan bulat")
+  .min(0, "Porsi minimal 0%")
+  .max(100, "Porsi maksimal 100%");
+
+/** Porsi 50/30/20 akun — jumlah ketiganya wajib tepat 100%. */
+export const bucketRuleSchema = z
+  .object({
+    need: bucketPercent,
+    want: bucketPercent,
+    saving: bucketPercent,
+  })
+  .superRefine((v, ctx) => {
+    const total = v.need + v.want + v.saving;
+    if (total !== 100) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["_form"],
+        message: `Total porsi harus 100% (sekarang ${total}%).`,
+      });
+    }
+  });
 
 export const recurringTemplateSchema = z
   .object({

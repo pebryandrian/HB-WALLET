@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 
 import { getCurrentUser } from "@/lib/auth/session";
 import { isUniqueViolation, mapDbError } from "@/lib/errors";
+import { mergeBucketRuleMeta } from "@/lib/finance/buckets";
 import { fiscalPeriodOf, todayOf } from "@/lib/finance/period";
-import { budgetSchema, fieldErrors, uuidSchema } from "@/lib/validation";
+import { budgetSchema, bucketRuleSchema, fieldErrors, uuidSchema } from "@/lib/validation";
 
 export type BudgetState = { fields?: Record<string, string>; message?: string; ok?: boolean } | undefined;
 
@@ -186,4 +187,43 @@ export async function deleteCategoryBudget(rawId: string): Promise<BudgetState> 
 
   revalidateBudgetPages();
   return { ok: true, message: "Budget kategori dihapus." };
+}
+
+/**
+ * Simpan porsi 50/30/20 akun (`profiles.meta.bucketRule`). Jumlah ketiganya
+ * wajib tepat 100%; kunci `meta` lain (mis. `themeChosen`, `notifPrefs`)
+ * dipertahankan lewat `mergeBucketRuleMeta`.
+ */
+export async function saveBucketRule(
+  _prev: BudgetState,
+  formData: FormData,
+): Promise<BudgetState> {
+  const parsed = bucketRuleSchema.safeParse({
+    need: Number(formData.get("need") ?? NaN),
+    want: Number(formData.get("want") ?? NaN),
+    saving: Number(formData.get("saving") ?? NaN),
+  });
+  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
+
+  const { supabase, user } = await getCurrentUser();
+  if (!user) return { message: "Sesi habis. Muat ulang halaman lalu coba lagi." };
+
+  const { data: current, error: readError } = await supabase
+    .from("profiles")
+    .select("meta")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (readError) return { message: "Gagal menyimpan porsi 50/30/20. Coba lagi sebentar lagi." };
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({ meta: mergeBucketRuleMeta(current?.meta, parsed.data) })
+    .eq("id", user.id);
+  if (error) {
+    return { message: mapDbError(error, "Gagal menyimpan porsi 50/30/20. Coba lagi sebentar lagi.") };
+  }
+
+  revalidateBudgetPages();
+  revalidatePath("/pengaturan");
+  return { ok: true, message: "Porsi 50/30/20 disimpan." };
 }

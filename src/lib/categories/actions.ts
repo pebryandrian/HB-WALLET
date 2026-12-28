@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { getCurrentUser } from "@/lib/auth/session";
-import { mapDbError } from "@/lib/errors";
+import { isMissingBucketColumn, mapDbError } from "@/lib/errors";
 import { categorySchema, fieldErrors, uuidSchema } from "@/lib/validation";
 import type { CategoryType } from "@/types/db";
 
@@ -12,6 +12,8 @@ export type CategoryState =
   | undefined;
 
 const NOT_FOUND = "Kategori tidak ditemukan.";
+const BUCKET_MIGRATION_MESSAGE =
+  "Perubahan lain tersimpan, tetapi kelompok 50/30/20 butuh migrasi 0014 di Supabase.";
 
 function revalidateCategoryPages() {
   revalidatePath("/dashboard");
@@ -22,10 +24,13 @@ function revalidateCategoryPages() {
 }
 
 function parseForm(formData: FormData) {
+  const rawBucket = formData.get("bucket");
+  const bucket = typeof rawBucket === "string" && rawBucket.length > 0 ? rawBucket : null;
   return categorySchema.safeParse({
     name: formData.get("name"),
     icon: formData.get("icon") || "tag",
     type: formData.get("type"),
+    bucket,
   });
 }
 
@@ -39,20 +44,42 @@ export async function createCategory(
   const { supabase, user } = await getCurrentUser();
   if (!user) return { message: "Sesi habis. Muat ulang halaman lalu coba lagi." };
 
+  const base = {
+    user_id: user.id,
+    name: parsed.data.name,
+    icon: parsed.data.icon,
+    type: parsed.data.type as CategoryType,
+    sort_order: 99,
+  };
+  const bucket = parsed.data.type === "expense" ? (parsed.data.bucket ?? null) : null;
+
   const { data: inserted, error } = await supabase
     .from("categories")
-    .insert({
-      user_id: user.id,
-      name: parsed.data.name,
-      icon: parsed.data.icon,
-      type: parsed.data.type as CategoryType,
-      sort_order: 99,
-    })
+    .insert({ ...base, bucket })
     .select("id")
     .single();
 
   if (error) {
-    return { message: mapDbError(error, "Gagal menyimpan kategori. Coba lagi sebentar lagi.") };
+    if (!isMissingBucketColumn(error)) {
+      return { message: mapDbError(error, "Gagal menyimpan kategori. Coba lagi sebentar lagi.") };
+    }
+    // Kolom belum ada (migrasi 0014 belum diterapkan): simpan kategori apa adanya
+    // supaya halaman Kategori tetap bisa menambah kategori.
+    const { data: legacyInserted, error: legacyError } = await supabase
+      .from("categories")
+      .insert(base)
+      .select("id")
+      .single();
+    if (legacyError) {
+      return { message: mapDbError(legacyError, "Gagal menyimpan kategori. Coba lagi sebentar lagi.") };
+    }
+    if (!legacyInserted) return { message: "Gagal menyimpan kategori. Coba lagi sebentar lagi." };
+
+    revalidateCategoryPages();
+    return {
+      ok: true,
+      message: `Kategori "${parsed.data.name}" dibuat. Kelompok 50/30/20 aktif setelah migrasi 0014 diterapkan.`,
+    };
   }
   if (!inserted) return { message: "Gagal menyimpan kategori. Coba lagi sebentar lagi." };
 
@@ -73,19 +100,41 @@ export async function updateCategory(
   const { supabase, user } = await getCurrentUser();
   if (!user) return { message: "Sesi habis. Muat ulang halaman lalu coba lagi." };
 
+  const bucket = parsed.data.type === "expense" ? (parsed.data.bucket ?? null) : null;
   const { data: updated, error } = await supabase
     .from("categories")
     .update({
       name: parsed.data.name,
       icon: parsed.data.icon,
       type: parsed.data.type as CategoryType,
+      bucket,
     })
     .eq("id", idParsed.data)
     .eq("user_id", user.id)
     .select("id")
     .maybeSingle();
 
-  if (error) return { message: mapDbError(error, "Gagal menyimpan perubahan.") };
+  if (error) {
+    if (!isMissingBucketColumn(error)) {
+      return { message: mapDbError(error, "Gagal menyimpan perubahan.") };
+    }
+    const { data: legacyUpdated, error: legacyError } = await supabase
+      .from("categories")
+      .update({
+        name: parsed.data.name,
+        icon: parsed.data.icon,
+        type: parsed.data.type as CategoryType,
+      })
+      .eq("id", idParsed.data)
+      .eq("user_id", user.id)
+      .select("id")
+      .maybeSingle();
+    if (legacyError) return { message: mapDbError(legacyError, "Gagal menyimpan perubahan.") };
+    if (!legacyUpdated) return { message: NOT_FOUND };
+
+    revalidateCategoryPages();
+    return { ok: true, message: BUCKET_MIGRATION_MESSAGE };
+  }
   if (!updated) return { message: NOT_FOUND };
 
   revalidateCategoryPages();

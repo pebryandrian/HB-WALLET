@@ -23,10 +23,10 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | Sesi server | `getCurrentUser()` dengan `await connection()` |
 | Logika keuangan | Saldo, budget, sisa harian, periode gajian — **teruji unit** |
 | **Dompet** | CRUD + arsip, saldo dihitung otomatis, dukung saldo minus |
-| **Kategori** | CRUD + arsip, pemilih ikon, pisah pengeluaran/pemasukan |
+| **Kategori** | CRUD + arsip, pemilih ikon, pisah pengeluaran/pemasukan, kelompok 50/30/20 (Kebutuhan/Keinginan/Tabungan) |
 | **Onboarding** | Wizard 3 langkah: dompet → kategori → budget |
 | **Transaksi** | Catat/ubah/detail, riwayat + cari + filter, soft delete + undo |
-| **Budget** | Total & per kategori, rollover, progress berwarna |
+| **Budget** | Total & per kategori, rollover, progress berwarna, ringkasan aturan 50/30/20 (porsi bisa diubah, default 50/30/20) |
 | **Dashboard** | Saldo, sisa budget, transaksi terakhir, breakdown kategori |
 | **Statistik** | Ringkasan, tren harian, perbandingan periode, kebocoran kecil |
 | **Pengaturan** | Profil, tanggal gajian, tema, ubah password, keluar |
@@ -78,6 +78,13 @@ Catatan migrasi:
   FCM/APNs per perangkat native + RLS milik sendiri). Tanpa migrasi ini, kartu Notifikasi push
   di aplikasi native menampilkan pesan untuk menerapkannya dan push native dilewati; Web Push
   tetap jalan.
+- `supabase/migrations/0014_category_buckets.sql` menambah kolom `categories.bucket`
+  (`need`/`want`/`saving`) untuk ringkasan 50/30/20 di halaman Budget, memetakan kategori
+  bawaan (Makan & Minum/Transport/Tagihan/Kesehatan/Keluarga/Pendidikan = Kebutuhan; Belanja/
+  Hiburan/Lainnya = Keinginan; Donasi = Tabungan), dan memperbarui `seed_default_categories`.
+  Tanpa migrasi ini halaman Budget tetap tampil dengan petunjuk migrasi, dan kategori tetap bisa
+  disimpan tanpa kelompok. Porsi 50/30/20 disimpan di `profiles.meta.bucketRule` sehingga tidak
+  butuh migrasi tambahan.
 - Push native opsional: butuh `FCM_SERVICE_ACCOUNT_JSON` (Android) dan/atau `APNS_KEY_ID`,
   `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (+ opsional `APNS_BUNDLE_ID`, `APNS_HOST`) di environment
   Vercel (lihat `.env.example`). Tanpa itu kartu push native menjelaskan bahwa server belum
@@ -143,6 +150,7 @@ Jalankan **berurutan** di Dashboard Supabase → **SQL Editor**:
 10. `supabase/migrations/0010_budget_sharing.sql` — berbagi budget (viewer): `budget_invites` + RPC kode undangan & progres read-only
 11. `supabase/migrations/0011_push_subscriptions.sql` — langganan Web Push per perangkat (`push_subscriptions`; kolom preferensi perangkat lama tetap ada tetapi tidak dipakai) + 0013 `native_push_tokens.sql` — token push native FCM/APNs
 12. `supabase/migrations/0012_budget_sharing_editor.sql` — role `editor` berbagi budget: role pada kode undangan, ganti role anggota, RPC `save_shared_budget` / `delete_shared_budget`
+13. `supabase/migrations/0014_category_buckets.sql` — kolom `categories.bucket` untuk kelompok 50/30/20 + backfill kategori bawaan
 
 Alternatif bila memakai Supabase CLI:
 
@@ -361,6 +369,8 @@ memakai `id = auth.uid()`.
 ```
 tests/balances.test.ts           # saldo dompet, transfer netral, saldo arsip
 tests/budget.test.ts             # progres budget, rollover, ambang 80/100
+tests/buckets.test.ts            # porsi 50/30/20: default, validasi meta, merge meta, pengelompokan
+tests/buckets-loader.test.ts     # loader /budget: target per bucket, pemasukan, fallback migrasi 0014
 tests/daily-safe.test.ts         # periode gajian, hari tersisa, jatah harian
 tests/format.test.ts             # format Rupiah, ringkas, tanda
 tests/filters-analytics.test.ts  # filter transaksi, ringkasan, tren
