@@ -41,7 +41,7 @@ describe("BucketOverviewCard", () => {
     );
 
     expect(screen.getByText("Aturan 50/30/20")).toBeTruthy();
-    expect(screen.getByText("50% · 30% · 20%")).toBeTruthy();
+    expect(screen.getByText("Kebutuhan 50% · Keinginan 30% · Tabungan 20%")).toBeTruthy();
     expect(screen.getByText(/Dari pemasukan Rp8\.000\.000/)).toBeTruthy();
     expect(screen.getByText("Kebutuhan")).toBeTruthy();
     expect(screen.getByText("Keinginan")).toBeTruthy();

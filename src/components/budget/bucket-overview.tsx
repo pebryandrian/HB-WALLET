@@ -175,8 +175,8 @@ export function BucketOverviewCard({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-bold tracking-wide text-muted uppercase">Aturan 50/30/20</p>
-          <h2 id="bucket-overview-title" className="mt-0.5 font-display text-lg font-bold text-fg">
-            {ratios.need}% · {ratios.want}% · {ratios.saving}%
+          <h2 id="bucket-overview-title" className="mt-0.5 font-display text-base font-bold text-fg">
+            Kebutuhan {ratios.need}% · Keinginan {ratios.want}% · Tabungan {ratios.saving}%
           </h2>
         </div>
         {bucketsAvailable && !editing ? (
