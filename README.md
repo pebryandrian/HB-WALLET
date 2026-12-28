@@ -40,6 +40,7 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | **Berbagi budget (viewer + editor)** | Kode undangan sekali pakai di Pengaturan (role Hanya lihat / Bisa mengubah); pemilik bisa mengganti role anggota; `/budget` menampilkan "Budget bersama" dan editor bisa mengubah batas budget pemilik |
 | **Impor CSV** | Halaman `/impor`: file/paste CSV (format ekspor HB Wallet atau bank/e-wallet), petakan kolom, pratinjau baris + error/duplikat, impor batch idempoten, riwayat di `imports` |
 | **Notifikasi push (PWA)** | Web Push (RFC 8291 + VAPID) di Pengaturan: aktif/nonaktif per perangkat, preferensi budget/tagihan, tombol kirim tes; service worker menampilkan & membuka tautan notifikasi |
+| **Pengingat & penjadwal harian** | Toggle akun **Pengingat budget** & **Pengingat catat harian** di Pengaturan (tersimpan di `profiles.meta.notifPrefs`, ikut semua perangkat); `GET /api/cron` (Vercel Cron 05:00 WIB via `vercel.json`) menjalankan transaksi berulang jatuh tempo + membuat notifikasi (budget 80%/100%, tagihan rutin, pengingat harian bila belum ada transaksi hari itu) lalu mengirim Web Push |
 | **Bungkus native (Capacitor)** | Proyek Android & iOS di `android/` + `ios/` (WebView memuat server Next.js produksi), deep link OAuth `app.hbwallet.mobile://auth/callback`, ikon native, tombol kembali Android |
 | **Layar peluncuran (app launch)** | Splash logo + indikator saat aplikasi dibuka (HTML server + animasi CSS, ±350 ms), lalu konten diungkap dengan **circular reveal** dari tengah logo; muat ulang cepat (<10 dtk) melewati splash (`src/components/launch/app-launch.tsx`, `src/lib/launch.ts`) |
 | **Navigasi cepat & animasi bertahap** | Setiap rute `(app)` punya `loading.tsx` (kerangka + header instan saat pindah menu). Layout `(app)` tidak menunggu sesi/profil: konten halaman ikut App Shell, guard + tema + jumlah notifikasi + bar offline di-stream terpisah. Animasi masuk memakai **CSS murni** (`.hb-enter`, `.hb-stagger`, `.hb-page-enter`, dll. di `globals.css`) sehingga konten dari server/prefetch langsung terlihat sebelum hidrasi; ritme 1 per 1 jeda 50 ms/item (maks. 8 item = 400 ms) lewat `Reveal`/`Stagger` (`src/lib/motion.ts`, `src/components/motion/reveal.tsx`). Profil di-dedupe antar AppChrome dan halaman via `getViewerProfile` (`React.cache`), loader data dijalankan paralel; pembuatan notifikasi dipindah ke `after()`; Framer Motion dihapus total — dialog, picker, collapsible, pesan, dan pil tab/nav kini memakai keyframe/transisi CSS (`.hb-*`), jadi bundle klien lebih kecil dan tidak ada runtime animasi yang harus dihidrasi. Region fungsi Vercel: `sin1` |
@@ -68,6 +69,12 @@ Catatan migrasi:
   `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, dan `VAPID_SUBJECT`. Buat pasangan
   kuncinya dengan `node scripts/generate-vapid-keys.mjs`. Tanpa kunci ini, tombol Aktifkan
   menampilkan "Belum dikonfigurasi".
+- Preferensi notifikasi akun (`notifPrefs`: pengingat budget & catat harian) disimpan di
+  `profiles.meta` sehingga tidak butuh migrasi baru; data lama otomatis memakai default
+  (`{ budget: true, daily: false }`).
+- Penjadwal harian `/api/cron` butuh env `CRON_SECRET` (lihat `.env.example`) di Vercel
+  production. Tanpa `CRON_SECRET` endpoint membalas 503; tanpa `SUPABASE_SERVICE_ROLE_KEY`
+  ringkasan berisi `ok: false` dan pesan konfigurasi.
 
 ---
 
@@ -97,6 +104,14 @@ Isi `.env.local`:
 | `NEXT_PUBLIC_SITE_URL` | ya | `http://localhost:3200` saat lokal; URL produksi saat deploy |
 
 Tanpa dua variabel Supabase, aplikasi akan error saat pertama kali membaca sesi.
+
+Variabel opsional untuk fitur server:
+
+| Variabel | Wajib | Keterangan |
+|---|---|---|
+| `SUPABASE_SERVICE_ROLE_KEY` | opsional | Service role (khusus server). Dipakai tombol "Jalankan sekarang" aturan berulang, hapus akun, dan `/api/cron` |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | opsional | Web Push (lihat `node scripts/generate-vapid-keys.mjs`) |
+| `CRON_SECRET` | opsional | Rahasia penjadwal `/api/cron`; Vercel Cron mengirim `Authorization: Bearer <nilai>` otomatis |
 
 ---
 
@@ -373,12 +388,32 @@ tidak bergantung pada zona waktu mesin.
 ### Notifikasi in-app
 
 - **Sumber notifikasi** (`src/lib/notifications/rules.ts`, `generate.ts`): tiap kali transaksi
-  berubah (buat/ubah/hapus/undo) dan tiap halaman `/notifikasi` dibuka, aplikasi memeriksa:
+  berubah (buat/ubah/hapus/undo) dan tiap halaman `/notifikasi` dibuka, aplikasi memeriksa: (pengingat
+  catat harian hanya dari `/api/cron`)
   - ambang budget periode berjalan (80% = waspada, 100% = habis; termasuk rollover) untuk
     budget total & per kategori — memakai `detectThresholdCrossings`, `thresholdMessage`,
     `thresholdNotificationKey` di `src/lib/finance/budget.ts`;
   - aturan berulang aktif yang jatuh tempo dalam `remind_days_before` hari (key sama dengan
     fungsi SQL `enqueue_recurring_reminders` supaya tidak dobel).
+- **Preferensi akun** (`src/lib/notifications/prefs.ts`): toggle **Pengingat budget** dan
+  **Pengingat catat harian** di Pengaturan disimpan ke `profiles.meta.notifPrefs` lewat server
+  action `saveNotificationPrefs` (kunci `meta` lain seperti `themeChosen` dipertahankan).
+  `budget: false` menghentikan pembuatan peringatan budget; `daily: false` (default) berarti
+  pengingat harian tidak dibuat. Pengingat tagihan rutin tidak disaring preferensi akun.
+- **Pengingat catat harian** (`buildDailyReminderNotifications`): hanya dibuat oleh penjadwal
+  (`generateNotifications(..., { dailyReminder: true })`), satu per hari
+  (`key: daily_reminder:<YYYY-MM-DD>`, href `/transaksi/baru`, label "Catat harian"), dan hanya
+  bila pengguna mengaktifkannya serta belum ada transaksi (tidak terhapus) bertanggal hari itu.
+- **Penjadwal `/api/cron`** (`src/app/api/cron/route.ts`, `src/lib/cron/run-cron.ts`, dijadwalkan
+  `vercel.json` `0 22 * * *` UTC = 05:00 WIB): (1) memanggil RPC `run_due_recurring` dengan
+  service role untuk semua pengguna, (2) membaca daftar profil dengan `onboarded_at` terisi
+  (halaman 500, maks. 5000), (3) memanggil `generateNotifications(..., { dailyReminder: true })`
+  per pengguna dengan konkurensi 5 (notifikasi baru ikut dikirim Web Push). Ringkasan JSON:
+  `{ ok, recurringInserted, usersProcessed, usersFailed, notificationsCreated, error?, at }`.
+  Keamanan: wajib `Authorization: Bearer <CRON_SECRET>` atau `?token=<CRON_SECRET>`
+  (503 bila `CRON_SECRET` belum diisi, 401 bila salah); `/api/cron` dikecualikan dari proxy
+  sesi dan selalu `no-store`. Penjadwal eksternal (mis. cron gratis) bisa memanggil URL yang
+  sama dengan token.
 - **Idempoten**: `key` unik per pengguna (`unique (user_id, key)`), kandidat yang sudah ada
   dilewati; balapan insert ditangani kode `23505`.
 - **UI**: lonceng di setiap `PageHeader` dengan lencana jumlah belum dibaca (dari layout

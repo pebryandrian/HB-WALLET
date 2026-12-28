@@ -13,7 +13,7 @@ import { formatDateID } from "@/lib/finance/range";
  * tidak menggandakan notifikasi.
  */
 export interface NotificationCandidate {
-  kind: "budget_threshold" | "recurring_due";
+  kind: "budget_threshold" | "recurring_due" | "daily_reminder";
   key: string;
   title: string;
   body: string;
@@ -46,6 +46,28 @@ export function buildBudgetThresholdNotifications(
     });
   }
   return out;
+}
+
+/**
+ * Pengingat mencatat harian: dibuat hanya untuk pengguna yang mengaktifkan
+ * "Pengingat catat harian" dan yang belum mencatat transaksi apa pun hari ini.
+ * Satu notifikasi per hari (key memuat tanggal), jadi idempoten.
+ */
+export function buildDailyReminderNotifications(params: {
+  enabled: boolean;
+  hasTransactionToday: boolean;
+  todayISO: string;
+}): NotificationCandidate[] {
+  if (!params.enabled || params.hasTransactionToday) return [];
+  return [
+    {
+      kind: "daily_reminder",
+      key: `daily_reminder:${params.todayISO}`,
+      title: "Belum ada catatan hari ini",
+      body: "Catat pengeluaran atau pemasukan hari ini supaya saldo dan budget tetap akurat.",
+      payload: { href: "/transaksi/baru", date: params.todayISO },
+    },
+  ];
 }
 
 export interface RecurringRuleLite {

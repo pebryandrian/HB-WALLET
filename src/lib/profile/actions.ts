@@ -4,6 +4,10 @@ import { revalidatePath } from "next/cache";
 
 import { getCurrentUser } from "@/lib/auth/session";
 import { mapDbError } from "@/lib/errors";
+import {
+  mergeNotificationPrefsMeta,
+  resolveNotificationPrefs,
+} from "@/lib/notifications/prefs";
 import { deleteAccountData } from "@/lib/profile/delete-account";
 import {
   changePasswordSchema,
@@ -80,6 +84,44 @@ export async function saveTheme(theme: AppTheme): Promise<ThemeState> {
   revalidatePath("/", "layout");
   revalidatePath("/pengaturan");
   return { ok: true };
+}
+
+export type NotificationPrefsState = { ok?: boolean; message?: string } | undefined;
+
+/**
+ * Simpan preferensi notifikasi tingkat akun (`profiles.meta.notifPrefs`):
+ * - `budget`: peringatan budget 80%/100% (in-app + push),
+ * - `daily`: pengingat "catat harian" yang dikirim penjadwal harian.
+ * Kunci `meta` lain (mis. `themeChosen`) dipertahankan.
+ */
+export async function saveNotificationPrefs(
+  input: { budget?: boolean; daily?: boolean },
+): Promise<NotificationPrefsState> {
+  const { supabase, user } = await getCurrentUser();
+  if (!user) return { ok: false, message: "Sesi habis. Muat ulang halaman lalu coba lagi." };
+
+  const { data: current, error: readError } = await supabase
+    .from("profiles")
+    .select("meta")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (readError) return { ok: false, message: "Gagal menyimpan preferensi notifikasi. Coba lagi sebentar lagi." };
+
+  const existing = resolveNotificationPrefs(current?.meta);
+  const next = {
+    budget: typeof input.budget === "boolean" ? input.budget : existing.budget,
+    daily: typeof input.daily === "boolean" ? input.daily : existing.daily,
+  };
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({ meta: mergeNotificationPrefsMeta(current?.meta, next) })
+    .eq("id", user.id);
+  if (error) return { ok: false, message: mapDbError(error, "Gagal menyimpan preferensi notifikasi. Coba lagi sebentar lagi.") };
+
+  revalidatePath("/", "layout");
+  revalidatePath("/pengaturan");
+  return { ok: true, message: "Preferensi notifikasi disimpan." };
 }
 
 export async function changePassword(

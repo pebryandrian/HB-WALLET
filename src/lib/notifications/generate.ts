@@ -10,10 +10,12 @@ import {
 import { notificationHref } from "@/lib/notifications/format";
 import {
   buildBudgetThresholdNotifications,
+  buildDailyReminderNotifications,
   buildRecurringReminderNotifications,
   type NotificationCandidate,
   type RecurringRuleLite,
 } from "@/lib/notifications/rules";
+import { resolveNotificationPrefs } from "@/lib/notifications/prefs";
 import { subscriptionAllowsKind } from "@/lib/notifications/push";
 import {
   getVapidConfigFromEnv,
@@ -91,7 +93,13 @@ export async function sendPushForNotifications(
 /**
  * Buat notifikasi yang belum ada:
  * - ambang budget 80% / 100% untuk periode berjalan (termasuk rollover),
- * - pengingat aturan berulang yang jatuh tempo sesuai `remind_days_before`.
+ * - pengingat aturan berulang yang jatuh tempo sesuai `remind_days_before`,
+ * - pengingat catat harian (hanya saat diminta cron `dailyReminder: true` dan
+ *   bila pengguna mengaktifkan "Pengingat catat harian" di Pengaturan).
+ *
+ * Preferensi akun di `profiles.meta.notifPrefs` menyaring jenis yang dibuat:
+ * `budget: false` menonaktifkan peringatan budget; `daily: true` mengaktifkan
+ * pengingat catat harian.
  *
  * Idempoten: kandidat yang `key`-nya sudah tersimpan dilewati, dan unique
  * constraint `(user_id, key)` menangani balapan insert. Mengembalikan jumlah
@@ -101,18 +109,19 @@ export async function generateNotifications(
   supabase: SB,
   userId: string,
   now: Date = new Date(),
-  options: { push?: boolean } = {},
+  options: { push?: boolean; dailyReminder?: boolean } = {},
 ): Promise<{ created: number }> {
   const today = todayOf(now);
   const todayISO = toISODate(today);
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("month_start_day")
+    .select("month_start_day, meta")
     .eq("id", userId)
     .maybeSingle();
   assertNoDbError(profileError, "notification profile");
   const monthStartDay = profile?.month_start_day ?? 1;
+  const prefs = resolveNotificationPrefs((profile as { meta?: unknown } | null)?.meta);
 
   const period = fiscalPeriodOf(today, monthStartDay);
   const prevPeriod = fiscalPeriodForMonth(addMonths(period.monthStart, -1), monthStartDay);
@@ -175,8 +184,25 @@ export async function generateNotifications(
     nameOf: (id) => (id === null ? "Total" : categoryNames.get(id) ?? "Kategori"),
   });
 
+  // Pengingat harian hanya dibuat oleh penjadwal (cron) agar tidak muncul pagi
+  // hari saat pengguna belum sempat mencatat; bila hari ini sudah ada transaksi
+  // (jenis apa pun, tidak terhapus) pengingat tidak perlu dibuat.
+  let hasTransactionToday = true;
+  const wantDaily = Boolean(options.dailyReminder) && prefs.daily;
+  if (wantDaily) {
+    const { count: todayCount, error: todayError } = await supabase
+      .from("transactions")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .is("deleted_at", null)
+      .eq("date", todayISO);
+    assertNoDbError(todayError, "notification today transactions");
+    hasTransactionToday = (todayCount ?? 0) > 0;
+  }
+
   const candidates: NotificationCandidate[] = [
-    ...buildBudgetThresholdNotifications(progress, period.monthISO),
+    ...(prefs.budget ? buildBudgetThresholdNotifications(progress, period.monthISO) : []),
+    ...buildDailyReminderNotifications({ enabled: wantDaily, hasTransactionToday, todayISO }),
     ...buildRecurringReminderNotifications((ruleRows ?? []) as RecurringRuleLite[], todayISO),
   ];
   if (candidates.length === 0) return { created: 0 };

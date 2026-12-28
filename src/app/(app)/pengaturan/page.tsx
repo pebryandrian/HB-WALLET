@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { SettingsView } from "@/components/settings/settings-view";
 import { BudgetSharingManager } from "@/components/settings/budget-sharing-manager";
 import { getCurrentUser, getViewerProfile } from "@/lib/auth/session";
+import { resolveNotificationPrefs } from "@/lib/notifications/prefs";
 import { getBudgetSharingData } from "@/lib/data/budget-sharing";
 
 export const metadata = { title: "Pengaturan" };
@@ -36,6 +37,7 @@ async function SettingsContent() {
           full_name: profile?.full_name ?? null,
           email: user.email ?? "",
           month_start_day: profile?.month_start_day ?? 1,
+          notification_prefs: resolveNotificationPrefs(profile?.meta),
         }}
       />
       <div className="mt-6">

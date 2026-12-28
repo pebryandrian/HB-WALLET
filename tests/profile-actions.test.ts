@@ -13,7 +13,12 @@ vi.mock("@/lib/auth/session", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { createFakeSupabase, type Row } from "./helpers/fake-supabase";
-import { changePassword, saveTheme, updateProfile } from "@/lib/profile/actions";
+import {
+  changePassword,
+  saveNotificationPrefs,
+  saveTheme,
+  updateProfile,
+} from "@/lib/profile/actions";
 import { isAppTheme, resolveChosenTheme } from "@/lib/theme";
 
 function form(entries: Record<string, string>): FormData {
@@ -134,5 +139,44 @@ describe("theme preference", () => {
     expect(isAppTheme("dark")).toBe(true);
     expect(isAppTheme("system")).toBe(false);
     expect(isAppTheme(null)).toBe(false);
+  });
+});
+
+describe("saveNotificationPrefs", () => {
+  it("merges the prefs into meta without dropping other keys", async () => {
+    const { fake } = setup({
+      profiles: [
+        {
+          id: USER_ID,
+          full_name: "Hasna",
+          theme: "dark",
+          month_start_day: 1,
+          meta: { themeChosen: true, timezone: "Asia/Jakarta" },
+        },
+      ],
+    });
+    const res = await saveNotificationPrefs({ daily: true });
+    expect(res?.ok).toBe(true);
+    expect(fake.tables.profiles[0].meta).toEqual({
+      themeChosen: true,
+      timezone: "Asia/Jakarta",
+      notifPrefs: { budget: true, daily: true },
+    });
+  });
+
+  it("starts from the defaults for legacy profiles and keeps the other pref", async () => {
+    const { fake } = setup({
+      profiles: [{ id: USER_ID, full_name: "Hasna", theme: "dark", month_start_day: 1 }],
+    });
+    await saveNotificationPrefs({ budget: false });
+    expect(fake.tables.profiles[0].meta).toEqual({ notifPrefs: { budget: false, daily: false } });
+    await saveNotificationPrefs({ daily: true });
+    expect(fake.tables.profiles[0].meta).toEqual({ notifPrefs: { budget: false, daily: true } });
+  });
+
+  it("requires a session", async () => {
+    const { fake } = setup();
+    state.current = { userId: null, supabase: fake.supabase };
+    expect((await saveNotificationPrefs({ daily: true }))?.message).toMatch(/sesi habis/i);
   });
 });

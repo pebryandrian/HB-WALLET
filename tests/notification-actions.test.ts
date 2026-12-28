@@ -112,6 +112,73 @@ describe("generateNotifications", () => {
     expect(result.created).toBe(0);
     expect(fake.tables.notifications).toHaveLength(0);
   });
+
+  it("creates the daily reminder only when the cron asks and the account enabled it", async () => {
+    const tables = baseTables();
+    tables.profiles = [{ id: USER_ID, month_start_day: 1, meta: { notifPrefs: { budget: true, daily: true } } }];
+    tables.notifications = [];
+    tables.transactions = [];
+    tables.recurring_rules = [];
+    const fake = setup(tables);
+
+    // Default call (transaction / notification page refresh) must not create it.
+    const manual = await generateNotifications(fake.supabase as never, USER_ID, new Date("2026-12-28T08:00:00.000Z"));
+    expect(manual.created).toBe(0);
+
+    const cron = await generateNotifications(fake.supabase as never, USER_ID, new Date("2026-12-28T08:00:00.000Z"), {
+      dailyReminder: true,
+    });
+    expect(cron.created).toBe(1);
+    const daily = fake.tables.notifications.find((n) => n.kind === "daily_reminder")!;
+    expect(daily).toMatchObject({
+      key: "daily_reminder:2026-12-28",
+      payload: { href: "/transaksi/baru", date: "2026-12-28" },
+    });
+
+    // Running the cron again the same day is idempotent.
+    const again = await generateNotifications(fake.supabase as never, USER_ID, new Date("2026-12-28T09:00:00.000Z"), {
+      dailyReminder: true,
+    });
+    expect(again.created).toBe(0);
+  });
+
+  it("skips the daily reminder when a transaction already exists today, or when the pref is off", async () => {
+    const tables = baseTables();
+    tables.profiles = [{ id: USER_ID, month_start_day: 1, meta: { notifPrefs: { budget: true, daily: true } } }];
+    tables.notifications = [];
+    tables.recurring_rules = [];
+    tables.transactions = [
+      { id: "t1", user_id: USER_ID, type: "expense", category_id: CAT_MAKAN, amount: 10_000, date: "2026-12-28", deleted_at: null },
+    ];
+    const fake = setup(tables);
+    const res = await generateNotifications(fake.supabase as never, USER_ID, new Date("2026-12-28T08:00:00.000Z"), {
+      dailyReminder: true,
+    });
+    expect(res.created).toBe(0);
+    expect(fake.tables.notifications.filter((n) => n.kind === "daily_reminder")).toHaveLength(0);
+
+    // Daily off (default for legacy profiles): cron still creates nothing daily.
+    const legacy = baseTables();
+    legacy.notifications = [];
+    legacy.recurring_rules = [];
+    legacy.transactions = [];
+    const fakeLegacy = setup(legacy);
+    const off = await generateNotifications(fakeLegacy.supabase as never, USER_ID, new Date("2026-12-28T08:00:00.000Z"), {
+      dailyReminder: true,
+    });
+    expect(off.created).toBe(0);
+    expect(fakeLegacy.tables.notifications.filter((n) => n.kind === "daily_reminder")).toHaveLength(0);
+  });
+
+  it("skips budget warnings when the account turned the budget pref off, but keeps recurring reminders", async () => {
+    const tables = baseTables();
+    tables.profiles = [{ id: USER_ID, month_start_day: 1, meta: { notifPrefs: { budget: false, daily: false } } }];
+    tables.notifications = [];
+    const fake = setup(tables);
+    const res = await generateNotifications(fake.supabase as never, USER_ID, new Date("2026-12-27T10:00:00.000Z"));
+    expect(res.created).toBe(1);
+    expect(fake.tables.notifications.map((n) => n.kind)).toEqual(["recurring_due"]);
+  });
 });
 
 describe("notification actions", () => {

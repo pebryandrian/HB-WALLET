@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { Bell, ChevronRight, LogOut, Palette, User } from "lucide-react";
 
@@ -14,12 +14,18 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, Input } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { signOut } from "@/lib/auth/actions";
-import { updateProfile, type ProfileState } from "@/lib/profile/actions";
+import {
+  saveNotificationPrefs,
+  updateProfile,
+  type ProfileState,
+} from "@/lib/profile/actions";
+import type { NotificationPrefs } from "@/lib/notifications/prefs";
 
 type SettingsProfile = {
   full_name: string | null;
   email: string;
   month_start_day: number;
+  notification_prefs: NotificationPrefs;
 };
 
 /**
@@ -59,20 +65,28 @@ function StateMessage({ state }: { state: ProfileState }) {
 export function SettingsView({ profile }: { profile: SettingsProfile }) {
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [profileState, profileAction, profilePending] = useActionState(updateProfile, undefined);
-  const [prefs, setPrefs] = useState({ budget: true, daily: false });
+  const [prefs, setPrefs] = useState<NotificationPrefs>(profile.notification_prefs);
   const [prefMessage, setPrefMessage] = useState<string | null>(null);
+  const [savingPrefs, startSavingPrefs] = useTransition();
 
   function togglePref(key: "budget" | "daily") {
-    setPrefs((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
+    const next = { ...prefs, [key]: !prefs[key] };
+    setPrefs(next);
+    setPrefMessage(null);
+    startSavingPrefs(async () => {
       try {
-        localStorage.setItem("hb-notif-prefs", JSON.stringify(next));
+        const res = await saveNotificationPrefs(next);
+        if (res?.ok === false) {
+          setPrefs(prefs);
+          setPrefMessage(res.message ?? "Gagal menyimpan preferensi notifikasi.");
+        } else {
+          setPrefMessage("Preferensi notifikasi disimpan di akunmu.");
+        }
       } catch {
-        // storage unavailable
+        setPrefs(prefs);
+        setPrefMessage("Gagal menyimpan preferensi notifikasi. Coba lagi.");
       }
-      return next;
     });
-    setPrefMessage("Preferensi notifikasi disimpan di perangkat ini.");
   }
 
   return (
@@ -159,11 +173,14 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
           <label className="flex min-h-12 items-center justify-between gap-3 py-2.5">
             <span>
               <span className="block text-sm font-semibold text-fg">Pengingat budget</span>
-              <span className="mt-0.5 block text-xs text-muted">Saat pemakaian mencapai 80% dan 100%.</span>
+              <span className="mt-0.5 block text-xs text-muted">
+                Peringatan in-app saat pemakaian mencapai 80% dan 100%.
+              </span>
             </span>
             <input
               type="checkbox"
               checked={prefs.budget}
+              disabled={savingPrefs}
               onChange={() => togglePref("budget")}
               className="size-5 accent-[var(--fg)]"
             />
@@ -171,11 +188,14 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
           <label className="flex min-h-12 items-center justify-between gap-3 py-2.5">
             <span>
               <span className="block text-sm font-semibold text-fg">Pengingat catat harian</span>
-              <span className="mt-0.5 block text-xs text-muted">Pengingat mencatat pengeluaran hari ini.</span>
+              <span className="mt-0.5 block text-xs text-muted">
+                Diingatkan sekali sehari (pagi) bila belum ada transaksi hari itu.
+              </span>
             </span>
             <input
               type="checkbox"
               checked={prefs.daily}
+              disabled={savingPrefs}
               onChange={() => togglePref("daily")}
               className="size-5 accent-[var(--fg)]"
             />

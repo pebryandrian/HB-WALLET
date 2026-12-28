@@ -1,0 +1,175 @@
+import { createClient } from "@supabase/supabase-js";
+
+import { generateNotifications } from "@/lib/notifications/generate";
+import type { Database } from "@/types/db";
+
+/**
+ * Penjadwal harian HB Wallet (dipanggil Route Handler `/api/cron`, yang
+ * dijadwalkan lewat Vercel Cron — lihat `vercel.json`).
+ *
+ * Tugasnya, semuanya idempoten:
+ * 1. Menjalankan aturan transaksi berulang yang jatuh tempo untuk semua user
+ *    (`run_due_recurring` dicabut dari anon/authenticated, jadi lewat service role).
+ * 2. Membuat notifikasi yang belum ada untuk tiap user: ambang budget 80%/100%
+ *    (bila preferensi `budget` aktif), pengingat tagihan rutin, dan pengingat
+ *    catat harian (bila preferensi `daily` aktif dan belum ada transaksi hari ini).
+ *    Notifikasi baru ikut dikirim sebagai Web Push bila kunci VAPID tersedia.
+ *
+ * Semua langkah memakai REST Supabase dengan `SUPABASE_SERVICE_ROLE_KEY`,
+ * sehingga tidak memerlukan `pg_cron` aktif di project Supabase.
+ */
+
+const PAGE_SIZE = 500;
+const CONCURRENCY = 5;
+const MAX_USERS = 5000;
+
+export interface CronSummary {
+  ok: boolean;
+  /** Jumlah transaksi yang dibuat oleh penjalan aturan berulang. */
+  recurringInserted: number;
+  usersProcessed: number;
+  usersFailed: number;
+  notificationsCreated: number;
+  /** Alasan singkat bila ada tahap yang dilewati/gagal (tanpa detail sensitif). */
+  error?: string;
+  at: string;
+}
+
+export interface RunCronOptions {
+  url?: string;
+  serviceKey?: string;
+  now?: Date;
+  fetchImpl?: typeof fetch;
+  /**
+   * Pembuat notifikasi per pengguna. Default memanggil `generateNotifications`
+   * dengan service role; dapat diganti di unit test atau pemanggil lain.
+   */
+  notify?: (userId: string, now: Date) => Promise<{ created: number }>;
+}
+
+export type RunCronResult =
+  | { ok: true; summary: CronSummary; status: 200 }
+  | { ok: false; summary: CronSummary; status: 503; message: string };
+
+function emptySummary(now: Date): CronSummary {
+  return {
+    ok: false,
+    recurringInserted: 0,
+    usersProcessed: 0,
+    usersFailed: 0,
+    notificationsCreated: 0,
+    at: now.toISOString(),
+  };
+}
+
+function serviceHeaders(serviceKey: string, extra: Record<string, string> = {}) {
+  return {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`,
+    ...extra,
+  };
+}
+
+async function fetchOnboardedUserIds(
+  base: string,
+  serviceKey: string,
+  fetchImpl: typeof fetch,
+): Promise<{ ids: string[]; truncated: boolean; error?: string }> {
+  const ids: string[] = [];
+  let offset = 0;
+  while (ids.length < MAX_USERS) {
+    const query =
+      `/rest/v1/profiles?select=id&onboarded_at=not.is.null&order=id.asc` +
+      `&limit=${PAGE_SIZE}&offset=${offset}`;
+    const res = await fetchImpl(`${base}${query}`, {
+      headers: serviceHeaders(serviceKey, { Accept: "application/json" }),
+      cache: "no-store",
+    });
+    if (!res.ok) return { ids, truncated: false, error: `profiles ${res.status}` };
+    const rows = (await res.json()) as unknown;
+    const page = Array.isArray(rows)
+      ? rows
+          .map((row) => (row && typeof row === "object" ? (row as { id?: unknown }).id : null))
+          .filter((id): id is string => typeof id === "string" && id.length > 0)
+      : [];
+    ids.push(...page);
+    if (page.length < PAGE_SIZE) return { ids, truncated: false };
+    offset += PAGE_SIZE;
+  }
+  return { ids, truncated: true };
+}
+
+export async function runCron(options: RunCronOptions = {}): Promise<RunCronResult> {
+  const url = options.url ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = options.serviceKey ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const now = options.now ?? new Date();
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const summary = emptySummary(now);
+
+  if (!url || !serviceKey) {
+    return {
+      ok: false,
+      status: 503,
+      summary,
+      message: "Penjadwal belum dikonfigurasi (butuh SUPABASE_SERVICE_ROLE_KEY).",
+    };
+  }
+  const base = url.replace(/\/+$/, "");
+
+  // 1. Jalankan aturan berulang yang jatuh tempo untuk semua pengguna.
+  try {
+    const res = await fetchImpl(`${base}/rest/v1/rpc/run_due_recurring`, {
+      method: "POST",
+      headers: serviceHeaders(serviceKey, { "Content-Type": "application/json" }),
+      body: JSON.stringify({}),
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      summary.error = `recurring ${res.status}`;
+    } else {
+      const inserted = (await res.json()) as unknown;
+      summary.recurringInserted = typeof inserted === "number" ? inserted : Number(inserted) || 0;
+    }
+  } catch {
+    summary.error = "recurring network";
+  }
+
+  // 2. Buat notifikasi (budget, tagihan rutin, pengingat catat harian) per pengguna.
+  let notify = options.notify;
+  if (!notify) {
+    const admin = createClient<Database>(base, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    notify = (userId, when) => generateNotifications(admin, userId, when, { dailyReminder: true });
+  }
+
+  const listed = await fetchOnboardedUserIds(base, serviceKey, fetchImpl);
+  if (listed.error) summary.error = summary.error ?? listed.error;
+
+  let notificationsCreated = 0;
+  for (let i = 0; i < listed.ids.length; i += CONCURRENCY) {
+    const batch = listed.ids.slice(i, i + CONCURRENCY);
+    const results = await Promise.all(
+      batch.map(async (userId) => {
+        try {
+          const { created } = await notify(userId, now);
+          return { ok: true as const, created };
+        } catch {
+          return { ok: false as const, created: 0 };
+        }
+      }),
+    );
+    for (const result of results) {
+      if (result.ok) {
+        summary.usersProcessed += 1;
+        notificationsCreated += result.created;
+      } else {
+        summary.usersFailed += 1;
+      }
+    }
+  }
+  summary.notificationsCreated = notificationsCreated;
+  summary.ok = !summary.error;
+
+  return { ok: true, status: 200, summary };
+}

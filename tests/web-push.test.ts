@@ -355,6 +355,9 @@ describe("push payload helpers", () => {
     expect(subscriptionAllowsKind(sub, "recurring_due")).toBe(false);
     expect(subscriptionAllowsKind({}, "recurring_due")).toBe(true);
     expect(subscriptionAllowsKind({ budget_enabled: null }, "budget_threshold")).toBe(true);
+    // Daily reminder follows the account pref, never the per-device budget toggle.
+    expect(pushKindPref("daily_reminder")).toBe("budget");
+    expect(subscriptionAllowsKind({ budget_enabled: false, recurring_enabled: false }, "daily_reminder")).toBe(true);
     expect(pushSupportMessage("insecure")).toMatch(/HTTPS/);
     expect(pushSupportMessage("needs-production")).toMatch(/build produksi/);
     expect(pushSupportMessage("unsupported")).toMatch(/belum mendukung/);

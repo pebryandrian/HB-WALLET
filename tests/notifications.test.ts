@@ -3,8 +3,14 @@ import { describe, expect, it } from "vitest";
 import { computeBudgetsWithRollover } from "@/lib/finance/budget";
 import {
   buildBudgetThresholdNotifications,
+  buildDailyReminderNotifications,
   buildRecurringReminderNotifications,
 } from "@/lib/notifications/rules";
+import {
+  DEFAULT_NOTIFICATION_PREFS,
+  mergeNotificationPrefsMeta,
+  resolveNotificationPrefs,
+} from "@/lib/notifications/prefs";
 import {
   countUnread,
   formatNotificationTime,
@@ -128,12 +134,14 @@ describe("notification formatting helpers", () => {
     expect(notificationHref("budget_threshold", { href: "https://evil.example" })).toBe("/budget");
     expect(notificationHref("budget_threshold", { href: "//evil.example" })).toBe("/budget");
     expect(notificationHref("recurring_due", null)).toBe("/berulang");
+    expect(notificationHref("daily_reminder", null)).toBe("/transaksi/baru");
     expect(notificationHref("lainnya", {})).toBe("/notifikasi");
   });
 
   it("labels known kinds and falls back for unknown ones", () => {
     expect(notificationKindLabel("budget_threshold")).toBe("Budget");
     expect(notificationKindLabel("recurring_due")).toBe("Tagihan rutin");
+    expect(notificationKindLabel("daily_reminder")).toBe("Catat harian");
     expect(notificationKindLabel("lainnya")).toBe("Info");
   });
 
@@ -161,5 +169,53 @@ describe("notification formatting helpers", () => {
       "read-old",
     ]);
     expect(countUnread(rows)).toBe(2);
+  });
+});
+
+
+describe("buildDailyReminderNotifications", () => {
+  const today = "2026-12-28";
+
+  it("creates one reminder per day when enabled and nothing was recorded today", () => {
+    const items = buildDailyReminderNotifications({ enabled: true, hasTransactionToday: false, todayISO: today });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      kind: "daily_reminder",
+      key: "daily_reminder:2026-12-28",
+      payload: { href: "/transaksi/baru", date: today },
+    });
+    expect(items[0].title).toMatch(/catatan hari ini/i);
+  });
+
+  it("stays silent when disabled or when a transaction already exists today", () => {
+    expect(buildDailyReminderNotifications({ enabled: false, hasTransactionToday: false, todayISO: today })).toEqual([]);
+    expect(buildDailyReminderNotifications({ enabled: true, hasTransactionToday: true, todayISO: today })).toEqual([]);
+  });
+});
+
+describe("notification preferences", () => {
+  it("defaults to budget on and daily off for legacy profiles", () => {
+    expect(resolveNotificationPrefs(null)).toEqual(DEFAULT_NOTIFICATION_PREFS);
+    expect(resolveNotificationPrefs({})).toEqual({ budget: true, daily: false });
+    expect(resolveNotificationPrefs({ themeChosen: true })).toEqual({ budget: true, daily: false });
+    expect(resolveNotificationPrefs("rusak")).toEqual({ budget: true, daily: false });
+  });
+
+  it("reads stored booleans and ignores non-boolean values", () => {
+    expect(resolveNotificationPrefs({ notifPrefs: { budget: false, daily: true } })).toEqual({
+      budget: false,
+      daily: true,
+    });
+    expect(resolveNotificationPrefs({ notifPrefs: { budget: "no", daily: 1 } })).toEqual({
+      budget: true,
+      daily: false,
+    });
+  });
+
+  it("merges prefs into meta without dropping other keys", () => {
+    expect(mergeNotificationPrefsMeta({ themeChosen: true }, { budget: false, daily: true })).toEqual({
+      themeChosen: true,
+      notifPrefs: { budget: false, daily: true },
+    });
   });
 });

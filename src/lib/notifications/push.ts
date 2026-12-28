@@ -61,6 +61,9 @@ export function subscriptionAllowsKind(
   subscription: { budget_enabled?: boolean | null; recurring_enabled?: boolean | null },
   kind: string,
 ): boolean {
+  // Pengingat catat harian diatur di preferensi akun (profiles.meta.notifPrefs),
+  // bukan per perangkat: semua langganan menerimanya selama akun mengaktifkannya.
+  if (kind === "daily_reminder") return true;
   if (pushKindPref(kind) === "recurring") return subscription.recurring_enabled !== false;
   return subscription.budget_enabled !== false;
 }
