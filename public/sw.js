@@ -16,7 +16,7 @@
  *   notifikasi (hanya path internal yang diizinkan).
  */
 
-const VERSION = "v3";
+const VERSION = "v4";
 const STATIC_CACHE = `hb-wallet-static-${VERSION}`;
 const PAGE_CACHE = `hb-wallet-pages-${VERSION}`;
 const OFFLINE_URL = "/offline";
@@ -44,6 +44,8 @@ const PRECACHE_URLS = [
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
+  "/icons/notification-192.png",
+  "/icons/badge-96.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -198,8 +200,8 @@ self.addEventListener("push", (event) => {
   const title = typeof payload.title === "string" && payload.title.trim() ? payload.title.slice(0, 120) : "HB Wallet";
   const options = {
     body: typeof payload.body === "string" ? payload.body.slice(0, 300) : "",
-    icon: "/icons/icon-192.png",
-    badge: "/icons/icon-192.png",
+    icon: "/icons/notification-192.png",
+    badge: "/icons/badge-96.png",
     tag: typeof payload.tag === "string" && payload.tag ? payload.tag.slice(0, 200) : "hb-wallet",
     renotify: false,
     data: { url: safePushUrl(payload.url) },

@@ -85,6 +85,12 @@ export interface NativeSendOptions {
 
 const encoder = new TextEncoder();
 
+/** URL publik situs untuk aset gambar di payload push (FCM butuh URL absolut). */
+function publicSiteUrl(env: Record<string, string | undefined> = process.env): string {
+  const raw = (env.NEXT_PUBLIC_SITE_URL ?? "").trim().replace(/\/+$/, "");
+  return /^https:\/\//.test(raw) ? raw : "https://hb-wallet-phi.vercel.app";
+}
+
 function envString(env: Record<string, string | undefined>, key: string): string {
   return (env[key] ?? "").trim();
 }
@@ -310,6 +316,9 @@ export async function sendFcmPush(
         notification: {
           channel_id: NATIVE_ANDROID_CHANNEL_ID,
           sound: "default",
+          // Small icon status bar = siluet putih (ic_stat_hb); gambar besar = logo berwarna.
+          icon: "ic_stat_hb",
+          image: `${publicSiteUrl()}/icons/notification-192.png`,
         },
       },
     };

@@ -233,7 +233,12 @@ describe("FCM HTTP v1 sender", () => {
       data: { url: "/budget", tag: "budget:1", kind: "budget_threshold" },
       android: {
         priority: "HIGH",
-        notification: { channel_id: NATIVE_ANDROID_CHANNEL_ID, sound: "default" },
+        notification: {
+          channel_id: NATIVE_ANDROID_CHANNEL_ID,
+          sound: "default",
+          icon: "ic_stat_hb",
+          image: expect.stringMatching(/^https:\/\/.+\/icons\/notification-192\.png$/),
+        },
       },
     });
   });

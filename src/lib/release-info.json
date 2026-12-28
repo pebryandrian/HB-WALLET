@@ -1,8 +1,8 @@
 {
-  "versionName": "1.0.2",
-  "versionCode": 3,
-  "fileName": "hb-wallet-1.0.2-release.apk",
-  "sizeBytes": 2054096,
-  "sha256": "c8b5fbfcf5bde3fbdc49efd684a9d6cf718cda962a269e6046aba1c17d842ac7",
+  "versionName": "1.0.3",
+  "versionCode": 4,
+  "fileName": "hb-wallet-1.0.3-release.apk",
+  "sizeBytes": 2059736,
+  "sha256": "031e7432552e0ea164e483171501358d1b999edbdc017e374cf5f7b6c53087cc",
   "releasedAt": "2026-12-28"
 }

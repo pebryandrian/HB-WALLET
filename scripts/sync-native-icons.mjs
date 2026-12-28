@@ -6,7 +6,7 @@
 // squircle) dan iOS.
 //
 // Pemakaian: npm run native:icons  (atau otomatis lewat `npm run cap:sync`)
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -69,6 +69,61 @@ async function composeAdaptiveForeground(canvasPx) {
     .composite([{ input: logo, gravity: "centre" }])
     .png()
     .toBuffer();
+}
+
+/** Render siluet putih logo (hanya piksel gelap: garis dompet + huruf HB + titik kancing). */
+async function renderWhiteSilhouette(bufferSize) {
+  const inner = bufferSize - 16;
+  const { data, info } = await sharp(trimmedLogo)
+    .resize(inner, inner, { fit: "inside", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const out = Buffer.alloc(bufferSize * bufferSize * 4);
+  const ox = Math.round((bufferSize - info.width) / 2);
+  const oy = Math.round((bufferSize - info.height) / 2);
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      const i = (y * info.width + x) * 4;
+      if (data[i + 3] < 150) continue;
+      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      if (lum >= 110) continue;
+      const o = ((y + oy) * bufferSize + (x + ox)) * 4;
+      out[o] = 255;
+      out[o + 1] = 255;
+      out[o + 2] = 255;
+      out[o + 3] = 255;
+    }
+  }
+  return out;
+}
+
+async function writePushIcons() {
+  const master = 96;
+  const silhouette = await renderWhiteSilhouette(master);
+  const toPng = (size) =>
+    sharp(silhouette, { raw: { width: master, height: master, channels: 4 } })
+      .resize(size, size)
+      .png()
+      .toBuffer();
+
+  for (const [density, px] of [["mdpi", 24], ["hdpi", 36], ["xhdpi", 48], ["xxhdpi", 72], ["xxxhdpi", 96]]) {
+    const dir = join(res, `drawable-${density}`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "ic_stat_hb.png"), await toPng(px));
+  }
+  writeFileSync(join(res, "drawable", "ic_stat_hb.png"), await toPng(master));
+
+  const publicIcons = join(root, "public", "icons");
+  if (existsSync(publicIcons)) {
+    writeFileSync(join(publicIcons, "badge-96.png"), await toPng(96));
+    const colored = await sharp({ create: { width: 192, height: 192, channels: 4, background: BRAND_BG } })
+      .composite([{ input: await sharp(trimmedLogo).resize(156, 156, { fit: "inside" }).png().toBuffer(), gravity: "centre" }])
+      .flatten({ background: BRAND_BG })
+      .png()
+      .toBuffer();
+    writeFileSync(join(publicIcons, "notification-192.png"), colored);
+  }
 }
 
 async function main() {
@@ -140,6 +195,12 @@ async function main() {
     writeFileSync(join(root, "public", "apple-icon.png"), await composeSquare(180, 0.74));
     writeFileSync(join(publicIcons, "native-1024.png"), await composeSquare(1024, 0.68));
   }
+
+  // --- Ikon notifikasi push dari logo:
+  // - Android small icon (drawable-*dpi/ic_stat_hb.png): siluet PUTIH dari garis gelap
+  //   logo (Android memaksa small icon monokrom; tanpa ini muncul kotak hitam/putih).
+  // - PWA: badge-96.png (siluet putih) + notification-192.png (logo berwarna di atas krem).
+  await writePushIcons();
 
   console.log("Ikon native (mipmap-*, splash, AppIcon iOS, ikon PWA) dibuat dari logo aplikasi.");
 }
