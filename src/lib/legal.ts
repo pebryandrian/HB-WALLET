@@ -6,3 +6,6 @@ export const PRIVACY_UPDATED = "27 Desember 2026";
 
 /** Teks konfirmasi yang harus diketik pengguna sebelum akun dihapus. */
 export const DELETE_ACCOUNT_CONFIRMATION = "HAPUS";
+
+/** Path halaman unduh APK Android (dibagikan juga untuk pengguna iPhone). */
+export const DOWNLOAD_PAGE_PATH = "/unduh";
