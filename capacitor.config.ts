@@ -31,6 +31,11 @@ const config: CapacitorConfig = {
   },
   plugins: {
     // Browser (Custom Tabs / SFSafariViewController) dipakai untuk login Google.
+    // Push native (FCM Android / APNs iOS): tampilkan notifikasi saat aplikasi
+    // sedang terbuka (foreground).
+    PushNotifications: {
+      presentationOptions: ["badge", "sound", "alert", "banner", "list"],
+    },
   },
 };
 

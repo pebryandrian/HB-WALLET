@@ -17,6 +17,15 @@ import {
 } from "@/lib/notifications/rules";
 import { resolveNotificationPrefs } from "@/lib/notifications/prefs";
 import {
+  getNativePushConfigFromEnv,
+  isNativePlatformConfigured,
+  nativePushPayloadFromNotification,
+  sendNativePush,
+  type ApnsTransport,
+  type NativePushConfig,
+  type NativePushPlatform,
+} from "@/lib/notifications/native-push";
+import {
   getVapidConfigFromEnv,
   pushPayloadFromNotification,
   sendWebPush,
@@ -28,60 +37,110 @@ type SB = Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient
 type BudgetRow = { category_id: string | null; amount: number; rollover: boolean };
 type TxnRow = { type: "expense" | "income" | "transfer"; category_id: string | null; amount: number };
 
+type NativeTokenRow = { id: string; user_id: string; platform: NativePushPlatform; token: string };
+
 /**
- * Kirim notifikasi push (Web Push) untuk notifikasi yang BARU dibuat ke semua
- * perangkat pengguna yang berlangganan. Preferensi jenis notifikasi (budget,
- * tagihan rutin, catat harian) adalah preferensi akun di `profiles.meta`
- * dan sudah menyaring kandidat sebelum sampai ke sini; kolom lama
- * `budget_enabled`/`recurring_enabled` per perangkat tidak dipakai lagi.
+ * Kirim notifikasi push untuk notifikasi yang BARU dibuat ke semua perangkat
+ * pengguna yang berlangganan: Web Push (PWA/browser) DAN push native (FCM
+ * Android / APNs iOS). Preferensi jenis notifikasi (budget, tagihan rutin,
+ * catat harian) adalah preferensi akun di `profiles.meta` dan sudah menyaring
+ * kandidat sebelum sampai ke sini; kolom lama `budget_enabled`/`recurring_enabled`
+ * per perangkat tidak dipakai lagi.
  * Best-effort: kegagalan jaringan/push tidak pernah menggagalkan pemanggil.
- * Langganan yang sudah mati (404/410) dihapus otomatis.
+ * Langganan/token yang sudah mati (404/410/UNREGISTERED) dihapus otomatis.
+ * Tabel `native_push_tokens` yang belum ada (migrasi 0013 belum diterapkan)
+ * dilewati tanpa menggagalkan Web Push.
  */
 export async function sendPushForNotifications(
   supabase: SB,
   userId: string,
   items: { kind: string; title: string; body: string | null; url: string; tag: string }[],
-  options: { vapid?: ReturnType<typeof getVapidConfigFromEnv>; fetchImpl?: typeof fetch } = {},
+  options: {
+    vapid?: ReturnType<typeof getVapidConfigFromEnv>;
+    native?: NativePushConfig;
+    fetchImpl?: typeof fetch;
+    apnsTransport?: ApnsTransport;
+  } = {},
 ): Promise<{ sent: number; failed: number; removed: number }> {
   const empty = { sent: 0, failed: 0, removed: 0 };
   if (items.length === 0) return empty;
   const vapid = options.vapid === undefined ? getVapidConfigFromEnv() : options.vapid;
-  if (!vapid) return empty;
-
-  const subscriptions: PushSubscriptionRow[] = [];
-  try {
-    const { data, error } = await supabase
-      .from("push_subscriptions")
-      .select("id, user_id, endpoint, p256dh, auth")
-      .eq("user_id", userId);
-    if (error) return empty;
-    subscriptions.push(...((data ?? []) as PushSubscriptionRow[]));
-  } catch {
-    return empty;
-  }
-  if (subscriptions.length === 0) return empty;
+  const native = options.native === undefined ? getNativePushConfigFromEnv() : options.native;
+  const hasNative = Boolean(native.fcm || native.apns);
+  if (!vapid && !hasNative) return empty;
 
   let sent = 0;
   let failed = 0;
   let removed = 0;
 
-  for (const subscription of subscriptions) {
-    for (const item of items) {
-      const payload = pushPayloadFromNotification(item);
-      const res = await sendWebPush(subscription, payload, { vapid, fetchImpl: options.fetchImpl });
-      if (res.ok) {
-        sent += 1;
-        continue;
-      }
-      failed += 1;
-      if (res.gone) {
-        try {
-          await supabase.from("push_subscriptions").delete().eq("id", subscription.id).eq("user_id", userId);
-          removed += 1;
-        } catch {
-          // abaikan
+  if (vapid) {
+    const subscriptions: PushSubscriptionRow[] = [];
+    try {
+      const { data, error } = await supabase
+        .from("push_subscriptions")
+        .select("id, user_id, endpoint, p256dh, auth")
+        .eq("user_id", userId);
+      if (!error) subscriptions.push(...((data ?? []) as PushSubscriptionRow[]));
+    } catch {
+      // abaikan — lanjut ke push native bila ada
+    }
+
+    for (const subscription of subscriptions) {
+      for (const item of items) {
+        const payload = pushPayloadFromNotification(item);
+        const res = await sendWebPush(subscription, payload, { vapid, fetchImpl: options.fetchImpl });
+        if (res.ok) {
+          sent += 1;
+          continue;
         }
-        break;
+        failed += 1;
+        if (res.gone) {
+          try {
+            await supabase.from("push_subscriptions").delete().eq("id", subscription.id).eq("user_id", userId);
+            removed += 1;
+          } catch {
+            // abaikan
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  if (hasNative) {
+    const tokens: NativeTokenRow[] = [];
+    try {
+      const { data, error } = await supabase
+        .from("native_push_tokens")
+        .select("id, user_id, platform, token")
+        .eq("user_id", userId);
+      if (!error) tokens.push(...((data ?? []) as NativeTokenRow[]));
+    } catch {
+      // migrasi 0013 belum diterapkan atau query gagal: lewati push native
+    }
+
+    for (const row of tokens) {
+      if (!isNativePlatformConfigured(native, row.platform)) continue;
+      for (const item of items) {
+        const payload = nativePushPayloadFromNotification(item);
+        const res = await sendNativePush(row.platform, row.token, payload, native, {
+          fetchImpl: options.fetchImpl,
+          apnsTransport: options.apnsTransport,
+        });
+        if (res.ok) {
+          sent += 1;
+          continue;
+        }
+        failed += 1;
+        if (res.gone) {
+          try {
+            await supabase.from("native_push_tokens").delete().eq("id", row.id).eq("user_id", userId);
+            removed += 1;
+          } catch {
+            // abaikan
+          }
+          break;
+        }
       }
     }
   }

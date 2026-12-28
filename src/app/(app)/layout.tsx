@@ -6,6 +6,7 @@ import { NotificationCountProvider } from "@/components/notifications/notificati
 import { NotificationCountSync } from "@/components/notifications/notification-count-sync";
 import { OfflineBar } from "@/components/offline/offline-bar";
 import { ServiceWorkerRegister } from "@/components/offline/service-worker-register";
+import { NativePushBridge } from "@/components/notifications/native-push-bridge";
 import { ThemeSync } from "@/components/theme/theme-sync";
 import { getCurrentUser, getViewerProfile } from "@/lib/auth/session";
 import { getUnreadNotificationCount } from "@/lib/data/notifications";
@@ -55,6 +56,7 @@ async function AppChrome() {
       <ThemeSync serverTheme={serverTheme} />
       <NotificationCountSync count={unreadNotifications} />
       <ServiceWorkerRegister />
+      <NativePushBridge />
       <OfflineBar userId={user.id} />
     </>
   );

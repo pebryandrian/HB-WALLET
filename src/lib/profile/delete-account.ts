@@ -25,6 +25,7 @@ const USER_TABLES = [
   "debts",
   "imports",
   "push_subscriptions",
+  "native_push_tokens",
   "recurring_rules",
   "wallets",
   "categories",

@@ -150,6 +150,18 @@ export type PushSubscription = {
   last_used_at: string | null;
 };
 
+export type NativePushPlatform = "android" | "ios";
+
+export type NativePushToken = {
+  id: string;
+  user_id: string;
+  platform: NativePushPlatform;
+  token: string;
+  user_agent: string | null;
+  created_at: string;
+  last_used_at: string | null;
+};
+
 export type BudgetRole = "viewer" | "editor";
 
 export type BudgetMember = {
@@ -342,6 +354,17 @@ export type Database = {
           id?: string;
         },
         Partial<PushSubscription>
+      >;
+      native_push_tokens: Table<
+        NativePushToken,
+        {
+          user_id: string;
+          platform: NativePushPlatform;
+          token: string;
+          user_agent?: string | null;
+          id?: string;
+        },
+        Partial<NativePushToken>
       >;
     };
     Views: { [_ in never]: never };

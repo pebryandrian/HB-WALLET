@@ -34,13 +34,14 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | **Berulang** | Aturan berulang: tambah/ubah/jeda/hapus, jalankan yang jatuh tempo (`/berulang`) |
 | **Ekspor CSV** | Tombol CSV di halaman Transaksi, mengikuti filter aktif, aman untuk Excel |
 | **Antrean offline + PWA** | Service worker (`public/sw.js`), halaman `/offline`, transaksi offline tersimpan lokal lalu dikirim otomatis (idempoten via `client_id`) |
-| **Notifikasi in-app** | Lonceng di header + halaman `/notifikasi`: peringatan budget 80%/100%, pengingat tagihan rutin, tandai dibaca, hapus |
+| **Notifikasi in-app** | Lonceng di header + halaman `/notifikasi`: peringatan budget 80%/100%, pengingat tagihan rutin, pengingat catat harian, tandai dibaca, hapus |
 | **Tujuan tabungan** | Halaman `/tujuan`: target, tenggat opsional, dompet terkait, tambah setoran, progres, saran tabungan bulanan, arsip |
 | **Utang & piutang** | Halaman `/utang`: catat utang/piutang, jatuh tempo, catatan, tandai lunas, ringkasan total |
 | **Berbagi budget (viewer + editor)** | Kode undangan sekali pakai di Pengaturan (role Hanya lihat / Bisa mengubah); pemilik bisa mengganti role anggota; `/budget` menampilkan "Budget bersama" dan editor bisa mengubah batas budget pemilik |
 | **Impor CSV** | Halaman `/impor`: file/paste CSV (format ekspor HB Wallet atau bank/e-wallet), petakan kolom, pratinjau baris + error/duplikat, impor batch idempoten, riwayat di `imports` |
 | **Notifikasi push (PWA)** | Web Push (RFC 8291 + VAPID) di Pengaturan: aktif/nonaktif per perangkat, tombol kirim tes; jenis notifikasi mengikuti preferensi akun (kartu Notifikasi); service worker menampilkan & membuka tautan notifikasi |
-| **Pengingat & penjadwal harian** | Toggle akun **Pengingat budget** & **Pengingat catat harian** di Pengaturan (tersimpan di `profiles.meta.notifPrefs`, ikut semua perangkat); `GET /api/cron` (Vercel Cron 05:00 WIB via `vercel.json`) menjalankan transaksi berulang jatuh tempo + membuat notifikasi (budget 80%/100%, tagihan rutin, pengingat harian bila belum ada transaksi hari itu) lalu mengirim Web Push |
+| **Pengingat & penjadwal harian** | Toggle akun **Pengingat budget**, **Pengingat catat harian**, **Pengingat tagihan rutin** di Pengaturan (tersimpan di `profiles.meta.notifPrefs`, ikut semua perangkat); `GET /api/cron` (Vercel Cron 05:00 WIB via `vercel.json`) menjalankan transaksi berulang jatuh tempo + membuat notifikasi (budget 80%/100%, tagihan rutin, pengingat harian bila belum ada transaksi hari itu) lalu mengirim Web Push + push native |
+| **Push native (FCM/APNs)** | Aplikasi Android/iOS memakai `@capacitor/push-notifications`: aktif/nonaktif per perangkat, token disimpan di `native_push_tokens`, server mengirim lewat FCM HTTP v1 (Android) / APNs HTTP/2 (iOS) — tanpa SDK Firebase di server (WebCrypto + HTTP/2 bawaan Node) |
 | **Bungkus native (Capacitor)** | Proyek Android & iOS di `android/` + `ios/` (WebView memuat server Next.js produksi), deep link OAuth `app.hbwallet.mobile://auth/callback`, ikon native, tombol kembali Android |
 | **Layar peluncuran (app launch)** | Splash logo + indikator saat aplikasi dibuka (HTML server + animasi CSS, ±350 ms), lalu konten diungkap dengan **circular reveal** dari tengah logo; muat ulang cepat (<10 dtk) melewati splash (`src/components/launch/app-launch.tsx`, `src/lib/launch.ts`) |
 | **Navigasi cepat & animasi bertahap** | Setiap rute `(app)` punya `loading.tsx` (kerangka + header instan saat pindah menu). Layout `(app)` tidak menunggu sesi/profil: konten halaman ikut App Shell, guard + tema + jumlah notifikasi + bar offline di-stream terpisah. Animasi masuk memakai **CSS murni** (`.hb-enter`, `.hb-stagger`, `.hb-page-enter`, dll. di `globals.css`) sehingga konten dari server/prefetch langsung terlihat sebelum hidrasi; ritme 1 per 1 jeda 50 ms/item (maks. 8 item = 400 ms) lewat `Reveal`/`Stagger` (`src/lib/motion.ts`, `src/components/motion/reveal.tsx`). Profil di-dedupe antar AppChrome dan halaman via `getViewerProfile` (`React.cache`), loader data dijalankan paralel; pembuatan notifikasi dipindah ke `after()`; Framer Motion dihapus total — dialog, picker, collapsible, pesan, dan pil tab/nav kini memakai keyframe/transisi CSS (`.hb-*`), jadi bundle klien lebih kecil dan tidak ada runtime animasi yang harus dihidrasi. Region fungsi Vercel: `sin1` |
@@ -73,6 +74,14 @@ Catatan migrasi:
 - Preferensi notifikasi akun (`notifPrefs`: pengingat budget & catat harian) disimpan di
   `profiles.meta` sehingga tidak butuh migrasi baru; data lama otomatis memakai default
   (`{ budget: true, daily: false }`).
+- `supabase/migrations/0013_native_push_tokens.sql` menambah tabel `native_push_tokens` (token
+  FCM/APNs per perangkat native + RLS milik sendiri). Tanpa migrasi ini, kartu Notifikasi push
+  di aplikasi native menampilkan pesan untuk menerapkannya dan push native dilewati; Web Push
+  tetap jalan.
+- Push native opsional: butuh `FCM_SERVICE_ACCOUNT_JSON` (Android) dan/atau `APNS_KEY_ID`,
+  `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (+ opsional `APNS_BUNDLE_ID`, `APNS_HOST`) di environment
+  Vercel (lihat `.env.example`). Tanpa itu kartu push native menjelaskan bahwa server belum
+  dikonfigurasi; Web Push tidak terpengaruh.
 - Penjadwal harian `/api/cron` butuh env `CRON_SECRET` (lihat `.env.example`) di Vercel
   production. Tanpa `CRON_SECRET` endpoint membalas 503; tanpa `SUPABASE_SERVICE_ROLE_KEY`
   ringkasan berisi `ok: false` dan pesan konfigurasi.
@@ -113,6 +122,8 @@ Variabel opsional untuk fitur server:
 | `SUPABASE_SERVICE_ROLE_KEY` | opsional | Service role (khusus server). Dipakai tombol "Jalankan sekarang" aturan berulang, hapus akun, dan `/api/cron` |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | opsional | Web Push (lihat `node scripts/generate-vapid-keys.mjs`) |
 | `CRON_SECRET` | opsional | Rahasia penjadwal `/api/cron`; Vercel Cron mengirim `Authorization: Bearer <nilai>` otomatis |
+| `FCM_SERVICE_ACCOUNT_JSON` | opsional | Service account Firebase untuk push native Android (FCM HTTP v1) |
+| `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` | opsional | Kunci APNs (.p8) untuk push native iOS; `APNS_BUNDLE_ID`/`APNS_HOST` opsional |
 
 ---
 
@@ -130,7 +141,7 @@ Jalankan **berurutan** di Dashboard Supabase → **SQL Editor**:
 8. `supabase/migrations/0008_recurring_fields.sql` — salin deskripsi & catatan di penjalan berulang
 9. `supabase/migrations/0009_goal_saved_amount.sql` — kolom `saved_amount` untuk setoran tujuan tabungan
 10. `supabase/migrations/0010_budget_sharing.sql` — berbagi budget (viewer): `budget_invites` + RPC kode undangan & progres read-only
-11. `supabase/migrations/0011_push_subscriptions.sql` — langganan Web Push per perangkat (`push_subscriptions`; kolom preferensi perangkat lama tetap ada tetapi tidak dipakai)
+11. `supabase/migrations/0011_push_subscriptions.sql` — langganan Web Push per perangkat (`push_subscriptions`; kolom preferensi perangkat lama tetap ada tetapi tidak dipakai) + 0013 `native_push_tokens.sql` — token push native FCM/APNs
 12. `supabase/migrations/0012_budget_sharing_editor.sql` — role `editor` berbagi budget: role pada kode undangan, ganti role anggota, RPC `save_shared_budget` / `delete_shared_budget`
 
 Alternatif bila memakai Supabase CLI:
@@ -287,9 +298,16 @@ Catatan native:
   cookie). Login email/password berjalan langsung di WebView.
 - **Tombol kembali Android** kembali ke halaman sebelumnya; di halaman awal menekan dua kali
   dalam 2 detik akan meminimalkan aplikasi.
-- **Notifikasi push** di aplikasi native belum aktif (WebView tidak bisa Web Push; perlu
-  plugin FCM/APNs). Kartu Notifikasi push di Pengaturan menampilkan penjelasan ini; gunakan
-  versi PWA di browser untuk push.
+- **Notifikasi push native (FCM/APNs)**: aplikasi native memakai plugin
+  `@capacitor/push-notifications` (bukan Web Push). Di Pengaturan kartu **Notifikasi push
+  (perangkat ini)** meminta izin lalu mendaftarkan token FCM (Android) / APNs (iOS) ke server
+  (`native_push_tokens` lewat server action `saveNativePushToken`); server mengirim lewat FCM
+  HTTP v1 (JWT RS256 service account) atau APNs HTTP/2 (JWT ES256 .p8) dari `src/lib/notifications/native-push.ts`.
+  Syarat aktivasi: `google-services.json` di `android/app/` (tidak di-commit) + env
+  `FCM_SERVICE_ACCOUNT_JSON` untuk Android, dan capability Push Notifications + kunci APNs
+  (`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY`) untuk iOS. Tanpa kredensial, kartu
+  menampilkan pesan bahwa server belum dikonfigurasi; API lama yang belum memuat plugin
+  menampilkan pesan untuk memperbarui APK. Detail langkah ada di `docs/RILIS-PLAYSTORE-APPSTORE.md`.
 
 ---
 
@@ -517,10 +535,12 @@ tidak bergantung pada zona waktu mesin.
 - **Pengiriman**: setiap kali `generateNotifications` membuat notifikasi in-app baru (ambang
   budget 80%/100%, pengingat aturan berulang, atau pengingat catat harian dari `/api/cron` —
   dari transaksi, impor, halaman Notifikasi, maupun tombol "Periksa lagi"), notifikasi yang
-  benar-benar baru juga dikirim sebagai Web Push ke semua perangkat pengguna yang berlangganan.
-  Penyaringan jenis memakai preferensi akun `profiles.meta.notifPrefs` (kolom
-  `budget_enabled`/`recurring_enabled` lama di `push_subscriptions` diabaikan). Notifikasi yang
-  sudah ada (key sama) tidak dikirim ulang. Pengiriman best-effort: gagal push tidak pernah
+  benar-benar baru juga dikirim ke semua perangkat pengguna yang berlangganan: **Web Push**
+  (PWA/browser, `push_subscriptions`) dan **push native** (FCM Android / APNs iOS,
+  `native_push_tokens`). Penyaringan jenis memakai preferensi akun `profiles.meta.notifPrefs`
+  (kolom `budget_enabled`/`recurring_enabled` lama di `push_subscriptions` diabaikan).
+  Notifikasi yang sudah ada (key sama) tidak dikirim ulang. Token/langganan mati
+  (404/410/UNREGISTERED/BadDeviceToken) dihapus otomatis. Pengiriman best-effort: gagal push tidak pernah
   menggagalkan penyimpanan transaksi/impor. Langganan yang mati (HTTP 404/410) dihapus otomatis.
 - **Implementasi tanpa dependency**: `src/lib/notifications/web-push.ts` memakai WebCrypto Node —
   enkripsi payload `aes128gcm` (RFC 8291; ECDH P-256 + HKDF-SHA-256 + AES-128-GCM) dan header
@@ -539,7 +559,8 @@ tidak bergantung pada zona waktu mesin.
   build produksi, jadi di `npm run dev` kartu menampilkan "Aktif setelah build produksi" — uji
   dengan `npm run build && npm start`. Tanpa kunci VAPID, kartu menampilkan "Belum dikonfigurasi".
 - **Integrasi**: komponen `src/components/notifications/push-settings.tsx` (menerima
-  `accountPrefs` untuk ringkasan jenis aktif) + hook `use-push-settings.ts` dirender di
+  `accountPrefs` untuk ringkasan jenis aktif; merender kartu Web Push di browser dan kartu
+  push native via `native-push-client.ts` + `NativePushBridge` di layout `(app)`) dirender di
   `SettingsView`; aksi server di `src/lib/notifications/push-actions.ts`; generator kunci
   `scripts/generate-vapid-keys.mjs`.
 
@@ -564,7 +585,8 @@ tidak bergantung pada zona waktu mesin.
 15. ~~**Role editor budget bersama** — kode undangan ber-role, ganti role anggota, editor ubah/hapus batas budget pemilik lewat RPC~~ ✅ selesai
 16. ~~**Bungkus native via Capacitor** — proyek Android & iOS (`android/`, `ios/`), deep link OAuth, ikon native, tombol kembali Android~~ ✅ selesai
 17. ~~**Kesiapan rilis store** — halaman publik `/privasi` & `/hapus-akun`, fitur hapus akun (Zona bahaya di Pengaturan), metadata privasi, signing Android (`android/keystore.properties.example`), panduan `docs/RILIS-PLAYSTORE-APPSTORE.md`~~ ✅ selesai
-18. **Langkah berikutnya** — build AAB bertanda tangan lalu unggah ke Play Console; build iOS butuh macOS + Xcode; opsional: push native FCM/APNs untuk aplikasi native
+18. ~~**Push native FCM/APNs** — plugin `@capacitor/push-notifications`, tabel `native_push_tokens`, pengirim FCM HTTP v1 + APNs HTTP/2, kartu Pengaturan di aplikasi native~~ ✅ selesai (butuh kredensial Firebase/APNs untuk aktif)
+19. **Langkah berikutnya** — build AAB bertanda tangan lalu unggah ke Play Console; build iOS butuh macOS + Xcode
 
 Semua tabel di skema dan fitur inti sudah lengkap; sisa pekerjaan bersifat distribusi & uji
 perangkat.

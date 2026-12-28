@@ -4,4 +4,5 @@
     <string name="title_activity_main">HB Wallet</string>
     <string name="package_name">app.hbwallet.mobile</string>
     <string name="custom_url_scheme">app.hbwallet.mobile</string>
+    <string name="default_notification_channel_id">hb_wallet_default</string>
 </resources>

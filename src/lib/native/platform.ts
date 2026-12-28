@@ -74,6 +74,9 @@ export function nativeUrlToRoute(url: string): string | null {
   return `${path}${query}`;
 }
 
-/** Pesan untuk kartu notifikasi push saat berjalan di aplikasi native. */
+/**
+ * Pesan untuk kartu notifikasi push saat plugin native tidak tersedia
+ * (mis. APK lama yang belum menyertakan plugin FCM/APNs).
+ */
 export const NATIVE_PUSH_MESSAGE =
-  "Notifikasi push di aplikasi native belum diaktifkan (butuh FCM/APNs). Sementara ini, gunakan versi PWA di browser untuk menerima push.";
+  "Notifikasi push di aplikasi native membutuhkan APK terbaru yang menyertakan FCM/APNs. Perbarui aplikasi, atau gunakan versi PWA di browser untuk menerima push.";

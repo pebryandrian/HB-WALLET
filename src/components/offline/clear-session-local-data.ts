@@ -16,6 +16,7 @@ export async function clearSessionLocalData(): Promise<void> {
   try {
     window.localStorage.removeItem("hb-offline-queue");
     window.localStorage.removeItem("hb-push-endpoint");
+    window.localStorage.removeItem("hb-native-push-token");
     window.dispatchEvent(new Event("hb-offline-queue-change"));
   } catch {
     // storage tidak tersedia

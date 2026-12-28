@@ -46,6 +46,11 @@ cd android
 ```
 Hasil: `android/app/build/outputs/bundle/release/app-release.aab`.
 
+> **Push native (FCM)**: sebelum build rilis, letakkan `google-services.json` (package
+> `app.hbwallet.mobile`) di `android/app/`, isi `FCM_SERVICE_ACCOUNT_JSON` di Vercel production,
+> lalu `npm run cap:sync` + build ulang. Tanpa file itu aplikasi tetap jalan tanpa push native
+> (kartu Pengaturan menampilkan pesan yang jelas); Web Push di PWA tidak terpengaruh.
+
 Atau lewat Android Studio: `npm run cap:android` → **Build → Generate Signed App Bundle / APK
 → Android App Bundle**.
 
@@ -88,13 +93,27 @@ Catatan iOS:
   native (offline, tombol kembali, deep link) dan beri akun demo.
 - Selama status OAuth Google masih *Testing*, hanya test user yang bisa login Google di web.
   Di app iOS native tombol Google disembunyikan; pengguna memakai email/password.
-- Push native (FCM/APNs) belum ada; push berjalan di PWA (browser).
+- Push native iOS memakai APNs (plugin `@capacitor/push-notifications`, capability Push Notifications
+  + `App.entitlements`). Isi `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` di environment Vercel
+  production agar server bisa mengirim; tanpa itu push iOS belum terkirim.
 
 ## 4. Checklist sebelum submit
 
 - [ ] Deploy web produksi terbaru (termasuk `/privasi` dan `/hapus-akun`) sudah live.
 - [ ] `NEXT_PUBLIC_SITE_URL` di Vercel = domain produksi; `SUPABASE_SERVICE_ROLE_KEY` terisi.
-- [ ] Migrasi `0001`–`0012` sudah dijalankan di Supabase.
+- [ ] Migrasi `0001`–`0013` sudah dijalankan di Supabase (0013 = `native_push_tokens`).
+- [ ] Push native Android siap:
+  - Buat project Firebase → tambah aplikasi Android dengan **package name** `app.hbwallet.mobile`
+    (dan SHA-1 keystore rilis untuk Google Sign-In bila perlu), unduh `google-services.json` lalu
+    simpan di `android/app/google-services.json` (**jangan di-commit**; sudah di-ignore).
+  - Firebase → Project Settings → **Service accounts → Generate new private key**, simpan isi
+    JSON-nya ke env Vercel production `FCM_SERVICE_ACCOUNT_JSON` (jangan di-commit).
+  - Build ulang APK/AAB (`npm run cap:sync` lalu `gradlew.bat assembleRelease`) karena plugin
+    native baru ikut masuk ke shell aplikasi.
+- [ ] Push native iOS siap: Apple Developer → Certificates, Identifiers & Profiles → **Keys** →
+    buat kunci APNs (.p8), catat Key ID + Team ID, isi `APNS_KEY_ID`, `APNS_TEAM_ID`,
+    `APNS_PRIVATE_KEY` di env Vercel production. Aktifkan capability Push Notifications di Xcode
+    (entitlement `App.entitlements` sudah disiapkan).
 - [ ] Supabase Redirect URLs: `/auth/callback`, `/auth/native-callback`, `app.hbwallet.mobile://auth/callback`.
 - [ ] Uji hapus akun di akun percobaan (bukan akun utama).
 - [ ] Uji login email/password + Google di perangkat nyata.
