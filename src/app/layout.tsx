@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { plusJakarta, spaceGrotesk } from "@/lib/fonts";
 import { THEME_SCRIPT } from "@/lib/theme";
 import { MotionProvider } from "@/components/motion/motion-provider";
+import { NativeAppUpdate } from "@/components/native/native-app-update";
 import { NativeBackButton } from "@/components/native/native-back-button";
 import { NativeDeepLinks } from "@/components/native/native-deep-links";
 import { ThemeProvider } from "@/components/theme/theme-provider";
@@ -62,6 +63,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <MotionProvider>
             <NativeDeepLinks />
             <NativeBackButton />
+            <NativeAppUpdate />
             {children}
           </MotionProvider>
         </ThemeProvider>
