@@ -2,7 +2,6 @@
 
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
   ChevronRight,
@@ -19,7 +18,6 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, Input } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
-import { EASE_OUT } from "@/lib/motion";
 import { formatDateID } from "@/lib/finance/range";
 import {
   formatInviteCode,
@@ -45,29 +43,17 @@ import type {
 import type { BudgetRole } from "@/types/db";
 
 function ShareMessage({ state }: { state: ShareState }) {
+  if (!state?.message) return null;
   return (
-    <AnimatePresence initial={false} mode="wait">
-      {state?.message ? (
-        <motion.div
-          key={state.message}
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: "auto" }}
-          exit={{ opacity: 0, height: 0 }}
-          transition={{ duration: 0.2, ease: EASE_OUT }}
-          className="overflow-hidden"
-        >
-          <p
-            className={cn(
-              "rounded-xl border-2 border-border px-3 py-2 text-xs font-semibold shadow-nb-xs",
-              state.ok === false ? "bg-block-red text-block-danger" : "bg-block-green text-ink",
-            )}
-            role={state.ok === false ? "alert" : "status"}
-          >
-            {state.message}
-          </p>
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
+    <p
+      className={cn(
+        "hb-enter rounded-xl border-2 border-border px-3 py-2 text-xs font-semibold shadow-nb-xs",
+        state.ok === false ? "bg-block-red text-block-danger" : "bg-block-green text-ink",
+      )}
+      role={state.ok === false ? "alert" : "status"}
+    >
+      {state.message}
+    </p>
   );
 }
 

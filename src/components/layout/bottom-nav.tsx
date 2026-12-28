@@ -2,12 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
 import { BarChart3, Home, PiggyBank, Receipt, Settings } from "lucide-react";
 
-import { useSlidingRect } from "@/components/motion/use-sliding-rect";
+import { usePillRect } from "@/components/motion/pill-indicator";
 import { cn } from "@/lib/cn";
-import { POP_SPRING, SLIDE_SPRING } from "@/lib/motion";
 
 const items = [
   { href: "/dashboard", label: "Beranda", icon: Home },
@@ -22,7 +20,7 @@ export function BottomNav() {
   const activeIndex = items.findIndex(
     ({ href }) => pathname === href || pathname.startsWith(`${href}/`),
   );
-  const { containerRef, itemRefs, rect } = useSlidingRect<HTMLUListElement>(
+  const { containerRef, itemRefs, pillStyle } = usePillRect<HTMLUListElement>(
     activeIndex,
     items.length,
   );
@@ -36,13 +34,11 @@ export function BottomNav() {
         ref={containerRef}
         className="relative mx-auto grid max-w-lg grid-cols-5 px-2 pt-2 pb-2 lg:max-w-2xl"
       >
-        {rect ? (
-          <motion.span
+        {pillStyle ? (
+          <span
             aria-hidden
-            initial={false}
-            animate={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
-            transition={SLIDE_SPRING}
-            className="absolute z-0 rounded-xl border-2 border-ink bg-accent shadow-ink-xs"
+            className="hb-pill absolute z-0 rounded-xl border-2 border-ink bg-accent shadow-ink-xs"
+            style={pillStyle}
           />
         ) : null}
         {items.map(({ href, label, icon: Icon }, index) => {
@@ -60,14 +56,15 @@ export function BottomNav() {
                   active ? "text-ink" : "text-muted hover:text-fg",
                 )}
               >
-                <motion.span
+                <span
                   aria-hidden
-                  className="relative z-10"
-                  animate={active ? { scale: 1.08, y: -1 } : { scale: 1, y: 0 }}
-                  transition={POP_SPRING}
+                  className={cn(
+                    "relative z-10 transition-transform duration-200",
+                    active ? "-translate-y-px scale-[1.08]" : "scale-100",
+                  )}
                 >
                   <Icon className={cn("size-5", active && "stroke-[2.5]")} />
-                </motion.span>
+                </span>
                 <span className="relative z-10">{label}</span>
               </Link>
             </li>

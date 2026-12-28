@@ -2,21 +2,19 @@
 
 import { useActionState, useEffect, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Check, Wallet as WalletIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Input } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
+import { WalletTypePicker } from "@/components/wallet/wallet-type-picker";
 import { saveTotalBudget } from "@/lib/budgets/actions";
 import { cn } from "@/lib/cn";
 import { completeOnboarding } from "@/lib/onboarding/actions";
 import { createWallet } from "@/lib/wallets/actions";
-import { WALLET_TYPE_HINT, WALLET_TYPE_LABEL } from "@/lib/wallets/types";
 import type { WalletType } from "@/types/db";
 
 const STEPS = ["Dompet", "Kategori", "Budget"] as const;
-const WALLET_TYPES = Object.keys(WALLET_TYPE_LABEL) as WalletType[];
 
 function StepDots({ current }: { current: number }) {
   return (
@@ -51,6 +49,7 @@ function StepDots({ current }: { current: number }) {
 
 function StepWallet({ onDone }: { onDone: () => void }) {
   const [state, action, pending] = useActionState(createWallet, undefined);
+  const [type, setType] = useState<WalletType>("cash");
 
   useEffect(() => {
     if (state?.ok) onDone();
@@ -77,13 +76,7 @@ function StepWallet({ onDone }: { onDone: () => void }) {
       </Field>
 
       <Field label="Jenis" htmlFor="onb-type">
-        <Select id="onb-type" name="type" defaultValue="cash">
-          {WALLET_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {WALLET_TYPE_LABEL[t]} — {WALLET_TYPE_HINT[t]}
-            </option>
-          ))}
-        </Select>
+        <WalletTypePicker id="onb-type" value={type} onChange={setType} />
       </Field>
 
       <Field
@@ -231,22 +224,17 @@ export function OnboardingWizard({
     <div className="overflow-hidden rounded-card border-2 border-border bg-surface p-6 shadow-nb-lg">
       <StepDots current={step} />
 
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={step}
-          initial={{ opacity: 0, x: 28 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -28 }}
-          transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {step === 0 ? <StepWallet onDone={() => setStep(1)} /> : null}
-          {step === 1 ? (
-            <StepCategories categoryCount={categoryCount} onDone={() => setStep(2)} />
-          ) : null}
-          {step === 2 ? <StepBudget onDone={() => setStep(3)} /> : null}
-          {step === 3 ? <StepFinish /> : null}
-        </motion.div>
-      </AnimatePresence>
+      <div
+        key={step}
+        className={step === startStep ? undefined : "hb-step-next"}
+      >
+        {step === 0 ? <StepWallet onDone={() => setStep(1)} /> : null}
+        {step === 1 ? (
+          <StepCategories categoryCount={categoryCount} onDone={() => setStep(2)} />
+        ) : null}
+        {step === 2 ? <StepBudget onDone={() => setStep(3)} /> : null}
+        {step === 3 ? <StepFinish /> : null}
+      </div>
     </div>
   );
 }

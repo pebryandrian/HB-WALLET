@@ -1,13 +1,11 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import { Trash2 } from "lucide-react";
 
 import { clearSessionLocalData } from "@/components/offline/clear-session-local-data";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
-import { EASE_OUT } from "@/lib/motion";
 import { DELETE_ACCOUNT_CONFIRMATION } from "@/lib/legal";
 import { deleteAccount, type DeleteAccountState } from "@/lib/profile/actions";
 
@@ -67,16 +65,10 @@ export function DangerZone() {
           Hapus akun…
         </Button>
       ) : (
-        <AnimatePresence initial={false}>
-          <motion.form
-            key="delete-account-form"
-            action={action}
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.22, ease: EASE_OUT }}
-            className="mt-4 space-y-3 overflow-hidden border-t-2 border-border pt-4"
-          >
+        <form
+          action={action}
+          className="hb-panel-in mt-4 space-y-3 overflow-hidden border-t-2 border-border pt-4"
+        >
             <Field
               label={`Ketik ${DELETE_ACCOUNT_CONFIRMATION} untuk lanjut`}
               htmlFor="delete-account-confirm"
@@ -126,8 +118,7 @@ export function DangerZone() {
                 {state.message}
               </p>
             ) : null}
-          </motion.form>
-        </AnimatePresence>
+        </form>
       )}
     </section>
   );

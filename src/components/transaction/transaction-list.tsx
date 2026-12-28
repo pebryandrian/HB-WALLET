@@ -3,7 +3,6 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
 import { Download, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -12,7 +11,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Input } from "@/components/ui/field";
 import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs";
 import { cn } from "@/lib/cn";
-import { EASE_OUT } from "@/lib/motion";
 import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
 import {
@@ -217,54 +215,32 @@ export function TransactionList({
         </Button>
       </div>
 
-      <AnimatePresence initial={false}>
-        {hasActiveFilter ? (
-          <motion.div
-            key="active-filters"
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.2 }}
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {selectedCategories.map((c) => (
-              <motion.button
-                key={c.id}
-                layout
-                initial={{ opacity: 0, scale: 0.85 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.85 }}
-                type="button"
-                onClick={() => toggleCategory(c.id)}
-                aria-label={`Hapus filter ${c.name}`}
-                className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-accent px-2.5 py-1 text-[11px] font-bold text-ink shadow-ink-xs"
-              >
-                {c.name} <X aria-hidden className="size-3" />
-              </motion.button>
-            ))}
+      {hasActiveFilter ? (
+        <div className="hb-enter flex flex-wrap items-center gap-1.5">
+          {selectedCategories.map((c) => (
             <button
+              key={c.id}
               type="button"
-              onClick={resetFilters}
-              className="rounded-full border-2 border-border bg-surface px-2.5 py-1 text-[11px] font-semibold text-muted transition hover:text-fg active:translate-x-[1px] active:translate-y-[1px]"
+              onClick={() => toggleCategory(c.id)}
+              aria-label={`Hapus filter ${c.name}`}
+              className="hb-pop inline-flex items-center gap-1 rounded-full border-2 border-ink bg-accent px-2.5 py-1 text-[11px] font-bold text-ink shadow-ink-xs"
             >
-              Atur ulang
+              {c.name} <X aria-hidden className="size-3" />
             </button>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-
-      <AnimatePresence initial={false}>
-        {showFilters ? (
-          <motion.div
-            key="filter-panel"
-            id="transaction-filters"
-            initial={{ opacity: 0, height: 0, y: -8 }}
-            animate={{ opacity: 1, height: "auto", y: 0 }}
-            exit={{ opacity: 0, height: 0, y: -8 }}
-            transition={{ duration: 0.3, ease: EASE_OUT }}
-            className="overflow-hidden"
+          ))}
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="rounded-full border-2 border-border bg-surface px-2.5 py-1 text-[11px] font-semibold text-muted transition hover:text-fg active:translate-x-[1px] active:translate-y-[1px]"
           >
-            <div className="space-y-4 rounded-card border-2 border-border bg-surface p-5 shadow-nb">
+            Atur ulang
+          </button>
+        </div>
+      ) : null}
+
+      {showFilters ? (
+        <div id="transaction-filters" className="hb-panel-in overflow-hidden">
+          <div className="space-y-4 rounded-card border-2 border-border bg-surface p-5 shadow-nb">
           <Field label="Periode">
             <div className="flex flex-wrap gap-2">
               {PRESET_OPTIONS.map((p) => (
@@ -339,25 +315,16 @@ export function TransactionList({
               />
             </Field>
           </div>
-            </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+          </div>
+        </div>
+      ) : null}
 
-      <AnimatePresence initial={false}>
-        {lastDeleted ? (
-          <motion.div
-            key="undo-bar"
-            initial={{ opacity: 0, y: -8, height: 0 }}
-            animate={{ opacity: 1, y: 0, height: "auto" }}
-            exit={{ opacity: 0, y: -8, height: 0 }}
-            transition={{ duration: 0.24, ease: EASE_OUT }}
-            className="overflow-hidden"
+      {lastDeleted ? (
+        <div className="hb-drop-in overflow-hidden">
+          <div
+            className="flex items-center justify-between gap-3 rounded-xl border-2 border-ink bg-accent px-3 py-2 text-xs font-semibold text-ink shadow-ink-sm"
+            role="status"
           >
-            <div
-              className="flex items-center justify-between gap-3 rounded-xl border-2 border-ink bg-accent px-3 py-2 text-xs font-semibold text-ink shadow-ink-sm"
-              role="status"
-            >
               <span className="min-w-0 truncate">&quot;{lastDeleted.description}&quot; dihapus.</span>
               <button
                 type="button"
@@ -367,38 +334,25 @@ export function TransactionList({
               >
                 Urungkan
               </button>
-            </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-      <AnimatePresence initial={false}>
-        {message ? (
-          <motion.p
-            key="list-message"
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="rounded-xl border-2 border-ink bg-block-green px-3 py-2 text-xs font-semibold text-ink shadow-ink-xs"
-            role="status"
-          >
-            {message}
-          </motion.p>
-        ) : null}
-        {error ? (
-          <motion.p
-            key="list-error"
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="rounded-xl border-2 border-ink bg-block-red px-3 py-2 text-xs font-semibold text-block-danger shadow-ink-xs"
-            role="alert"
-          >
-            {error}
-          </motion.p>
-        ) : null}
-      </AnimatePresence>
+          </div>
+        </div>
+      ) : null}
+      {message ? (
+        <p
+          className="hb-enter rounded-xl border-2 border-ink bg-block-green px-3 py-2 text-xs font-semibold text-ink shadow-ink-xs"
+          role="status"
+        >
+          {message}
+        </p>
+      ) : null}
+      {error ? (
+        <p
+          className="hb-enter rounded-xl border-2 border-ink bg-block-red px-3 py-2 text-xs font-semibold text-block-danger shadow-ink-xs"
+          role="alert"
+        >
+          {error}
+        </p>
+      ) : null}
 
       {groups.length === 0 ? (
         transactions.length === 0 ? (

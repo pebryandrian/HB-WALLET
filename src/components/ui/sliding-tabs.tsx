@@ -1,11 +1,9 @@
 "use client";
 
-import { motion } from "framer-motion";
 import type { ReactNode } from "react";
 
-import { useSlidingRect } from "@/components/motion/use-sliding-rect";
+import { usePillRect } from "@/components/motion/pill-indicator";
 import { cn } from "@/lib/cn";
-import { SLIDE_SPRING } from "@/lib/motion";
 
 export type SlidingTabOption<T extends string> = {
   value: T;
@@ -31,7 +29,7 @@ export function SlidingTabs<T extends string>({
   className?: string;
 }) {
   const activeIndex = options.findIndex((option) => option.value === value);
-  const { containerRef, itemRefs, rect } = useSlidingRect<HTMLDivElement>(
+  const { containerRef, itemRefs, pillStyle } = usePillRect<HTMLDivElement>(
     activeIndex,
     options.length,
   );
@@ -47,13 +45,11 @@ export function SlidingTabs<T extends string>({
       )}
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
-      {rect ? (
-        <motion.span
+      {pillStyle ? (
+        <span
           aria-hidden
-          initial={false}
-          animate={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
-          transition={SLIDE_SPRING}
-          className="absolute z-0 rounded-lg border-2 border-ink bg-accent shadow-ink-xs"
+          className="hb-pill absolute z-0 rounded-lg border-2 border-ink bg-accent shadow-ink-xs"
+          style={pillStyle}
         />
       ) : null}
       {options.map((option, index) => {

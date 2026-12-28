@@ -386,3 +386,102 @@ html.hb-launch-skip [data-app-launch] {
 .hb-stagger > *:nth-child(7) { animation-delay: calc(var(--stagger-base, 0ms) + 300ms); }
 .hb-stagger > *:nth-child(8) { animation-delay: calc(var(--stagger-base, 0ms) + 350ms); }
 .hb-stagger > *:nth-child(n + 9) { animation-delay: calc(var(--stagger-base, 0ms) + 400ms); }
+
+/* ---------------------------------------------------------------------------
+   Interaksi & overlay CSS murni (pengganti Framer Motion di dialog, picker,
+   collapsible, dan pesan) supaya bundle klien tetap kecil.
+   --------------------------------------------------------------------------- */
+@keyframes hb-sheet-in {
+  from { opacity: 0; transform: translateY(48px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes hb-dialog-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes hb-drop-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes hb-panel-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes hb-chip-in {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes hb-step-next {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes hb-fab-plus {
+  0% { transform: rotate(0); }
+  50% { transform: rotate(90deg); }
+  100% { transform: rotate(0); }
+}
+/* Pil segmented control / bottom nav: meluncur halus saat pilihan berubah. */
+.hb-pill {
+  transition:
+    left 0.3s cubic-bezier(0.3, 1.25, 0.5, 1),
+    top 0.3s cubic-bezier(0.3, 1.25, 0.5, 1),
+    width 0.3s cubic-bezier(0.3, 1.25, 0.5, 1),
+    height 0.3s cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+
+@keyframes hb-spin {
+  to { transform: rotate(360deg); }
+}
+
+.hb-sheet-in {
+  animation: hb-sheet-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.hb-dialog-in {
+  animation: hb-dialog-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.hb-drop-in {
+  animation: hb-drop-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.hb-panel-in {
+  animation: hb-panel-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.hb-chip-in {
+  animation: hb-chip-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: var(--chip-delay, 0ms);
+}
+.hb-step-next {
+  animation: hb-step-next 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.hb-fab-plus {
+  animation: hb-fab-plus 0.5s ease-in-out 0.6s backwards;
+}
+.hb-spin {
+  animation: hb-spin 1s linear infinite;
+}
+
+/* Chevron yang berputar saat panel terbuka (tanpa state JS tambahan). */
+.hb-chevron {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+[aria-expanded="true"] .hb-chevron {
+  transform: rotate(180deg);
+}
+
+/* Tombol press ala Framer whileTap: geser ringan tanpa menunggu hidrasi. */
+.hb-press {
+  transition: transform 0.12s ease;
+}
+.hb-press:active {
+  transform: scale(0.985);
+}
+.hb-press-strong:active {
+  transform: translate(3px, 3px) scale(0.92);
+}
+.hb-lift {
+  transition: transform 0.16s ease;
+}
+@media (hover: hover) {
+  .hb-lift:hover {
+    transform: scale(1.07);
+  }
+}

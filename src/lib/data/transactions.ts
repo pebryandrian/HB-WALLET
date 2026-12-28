@@ -135,35 +135,38 @@ export async function getTransactionById(
       .is("deleted_at", null)
       .maybeSingle();
 
-  let detail = await buildDetailQuery(selectWithDesc);
-  let hasDescription = true;
-  if (detail.error && isMissingDescriptionColumn(detail.error)) {
-    hasDescription = false;
-    detail = await buildDetailQuery(selectWithoutDesc);
-  }
+  // Transaksi, kategori, dan dompet diambil bersamaan: label tidak perlu
+  // menunggu transaksi selesai, dan transaksi tidak menunggu dua query lain.
+  const detailPromise = (async () => {
+    const first = await buildDetailQuery(selectWithDesc);
+    if (first.error && isMissingDescriptionColumn(first.error)) {
+      return { detail: await buildDetailQuery(selectWithoutDesc), hasDescription: false };
+    }
+    return { detail: first, hasDescription: true };
+  })();
+  const categoriesPromise = supabase
+    .from("categories")
+    .select("id, name, icon")
+    .eq("user_id", userId);
+  const walletsPromise = supabase.from("wallets").select("id, name").eq("user_id", userId);
+
+  const [{ detail, hasDescription }, { data: categoryRows, error: categoryError }, { data: walletRows, error: walletError }] =
+    await Promise.all([detailPromise, categoriesPromise, walletsPromise]);
   const { data: t, error: txnError } = detail;
   assertNoDbError(txnError, "transaction detail");
-
-  if (!t) return null;
-  const row = t as unknown as RawBalanceTransaction & { description?: string | null };
-
-  const categoryQuery = row.category_id
-    ? supabase
-        .from("categories")
-        .select("id, name, icon")
-        .eq("id", row.category_id)
-        .eq("user_id", userId)
-        .maybeSingle()
-    : Promise.resolve({ data: null as { id: string; name: string; icon: string } | null, error: null });
-
-  const [{ data: category, error: categoryError }, { data: wallets, error: walletError }] = await Promise.all([
-    categoryQuery,
-    supabase.from("wallets").select("id, name").eq("user_id", userId).in("id", [row.wallet_id, ...(row.to_wallet_id ? [row.to_wallet_id] : [])]),
-  ]);
   assertNoDbError(categoryError, "transaction category");
   assertNoDbError(walletError, "transaction wallets");
 
-  const walletMap = new Map((wallets ?? []).map((w) => [w.id, w.name]));
+  if (!t) return null;
+  const row = t as unknown as RawBalanceTransaction & { description?: string | null };
+  const category = row.category_id
+    ? ((categoryRows ?? []) as { id: string; name: string; icon: string }[]).find(
+        (c) => c.id === row.category_id,
+      ) ?? null
+    : null;
+  const walletMap = new Map(
+    ((walletRows ?? []) as { id: string; name: string }[]).map((w) => [w.id, w.name]),
+  );
 
   return {
     id: row.id,

@@ -2,11 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "framer-motion";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
-import { EASE_OUT, POP_SPRING } from "@/lib/motion";
 import {
   WEEKDAYS_ID_SHORT,
   monthCalendar,
@@ -92,17 +90,15 @@ export function DatePicker({
   return (
     <>
       <input type="hidden" name={name} value={value} />
-      <motion.button
+      <button
         ref={triggerRef}
         id={id}
         type="button"
         onClick={openPicker}
         aria-haspopup="dialog"
         aria-expanded={open}
-        whileTap={{ scale: 0.985 }}
-        transition={POP_SPRING}
         className={cn(
-          "flex min-h-12 w-full items-center gap-3 rounded-xl border-2 bg-surface px-3 text-left shadow-nb-xs transition-shadow focus-visible:shadow-nb focus-visible:outline-none",
+          "hb-press flex min-h-12 w-full items-center gap-3 rounded-xl border-2 bg-surface px-3 text-left shadow-nb-xs transition-shadow focus-visible:shadow-nb focus-visible:outline-none",
           error ? "border-danger" : "border-border",
         )}
       >
@@ -121,47 +117,28 @@ export function DatePicker({
             {value === todayISO ? " · Hari ini" : value === yesterdayISO ? " · Kemarin" : ""}
           </span>
         </span>
-        <motion.span
-          aria-hidden
-          animate={{ rotate: open ? 180 : 0 }}
-          transition={{ duration: 0.2, ease: EASE_OUT }}
-          className="flex text-muted"
-        >
+        <span aria-hidden className="hb-chevron flex text-muted">
           <ChevronDown className="size-4" />
-        </motion.span>
-      </motion.button>
+        </span>
+      </button>
 
       {typeof document !== "undefined"
         ? createPortal(
-            <AnimatePresence>
-              {open ? (
-                <motion.div
-                  key="date-picker"
-                  className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center"
-                  initial="hidden"
-                  animate="show"
-                  exit="hidden"
-                >
-                  <motion.button
-                    type="button"
-                    aria-label="Tutup pilihan tanggal"
-                    onClick={() => close()}
-                    variants={{ hidden: { opacity: 0 }, show: { opacity: 1 } }}
-                    transition={{ duration: 0.2 }}
-                    className="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
-                  />
+            open ? (
+              <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center">
+                <button
+                  type="button"
+                  aria-label="Tutup pilihan tanggal"
+                  onClick={() => close()}
+                  className="hb-enter absolute inset-0 bg-black/50 backdrop-blur-[2px]"
+                />
 
-                  <motion.div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label="Pilih tanggal"
-                    variants={{
-                      hidden: { opacity: 0, y: 48, scale: 0.98 },
-                      show: { opacity: 1, y: 0, scale: 1 },
-                    }}
-                    transition={{ type: "spring", stiffness: 320, damping: 30 }}
-                    className="relative flex w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border-2 border-border bg-surface shadow-[0_-6px_0_0_var(--nb-shadow)] sm:mb-6 sm:rounded-card sm:shadow-nb-lg"
-                  >
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Pilih tanggal"
+                  className="hb-sheet-in relative flex w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border-2 border-border bg-surface shadow-[0_-6px_0_0_var(--nb-shadow)] sm:mb-6 sm:rounded-card sm:shadow-nb-lg"
+                >
                     {/* Drag handle */}
                     <div className="flex justify-center pt-2.5 pb-1" aria-hidden>
                       <span className="h-1.5 w-12 rounded-full bg-fg/70" />
@@ -280,10 +257,9 @@ export function DatePicker({
                         })}
                       </div>
                     </div>
-                  </motion.div>
-                </motion.div>
-              ) : null}
-            </AnimatePresence>,
+                </div>
+              </div>
+            ) : null,
             document.body,
           )
         : null}

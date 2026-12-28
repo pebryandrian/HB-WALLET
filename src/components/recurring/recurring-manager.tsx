@@ -2,7 +2,6 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   BellRing,
   CalendarClock,
@@ -23,7 +22,6 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { renderIcon } from "@/lib/icons";
 import { cn } from "@/lib/cn";
-import { EASE_OUT } from "@/lib/motion";
 import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
 import {
@@ -503,35 +501,20 @@ function RuleCard({
         </Button>
       </div>
 
-      <AnimatePresence initial={false}>
-        {message ? (
-          <motion.p
-            key="rule-message"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2, ease: EASE_OUT }}
-            className={cn(
-              "mt-2 overflow-hidden rounded-xl border-2 border-ink px-3 py-2 text-xs font-semibold shadow-ink-xs",
-              message.ok ? "bg-block-green text-ink" : "bg-block-red text-block-danger",
-            )}
-            role={message.ok ? "status" : "alert"}
-          >
-            {message.text}
-          </motion.p>
-        ) : null}
-      </AnimatePresence>
+      {message ? (
+        <p
+          className={cn(
+            "hb-enter mt-2 rounded-xl border-2 border-ink px-3 py-2 text-xs font-semibold shadow-ink-xs",
+            message.ok ? "bg-block-green text-ink" : "bg-block-red text-block-danger",
+          )}
+          role={message.ok ? "status" : "alert"}
+        >
+          {message.text}
+        </p>
+      ) : null}
 
-      <AnimatePresence initial={false}>
-        {editing ? (
-          <motion.div
-            key="rule-edit"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.26, ease: EASE_OUT }}
-            className="overflow-hidden"
-          >
+      {editing ? (
+        <div className="hb-panel-in overflow-hidden">
             <form action={action} className="mt-4 flex flex-col gap-4 border-t-2 border-border pt-4">
               <RuleFields rule={rule} wallets={wallets} categories={categories} todayISO={todayISO} />
               <RulesetMessage state={state} />
@@ -539,9 +522,8 @@ function RuleCard({
                 Simpan perubahan
               </Button>
             </form>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -605,24 +587,17 @@ export function RecurringManager({
         </div>
       </section>
 
-      <AnimatePresence initial={false}>
-        {runMessage ? (
-          <motion.p
-            key="run-message"
-            initial={{ opacity: 0, y: -6, height: 0 }}
-            animate={{ opacity: 1, y: 0, height: "auto" }}
-            exit={{ opacity: 0, y: -6, height: 0 }}
-            transition={{ duration: 0.2, ease: EASE_OUT }}
-            className={cn(
-              "overflow-hidden rounded-xl border-2 border-ink px-3 py-2 text-xs font-semibold shadow-ink-xs",
-              runMessage.ok ? "bg-block-green text-ink" : "bg-block-red text-block-danger",
-            )}
-            role={runMessage.ok ? "status" : "alert"}
-          >
-            {runMessage.text}
-          </motion.p>
-        ) : null}
-      </AnimatePresence>
+      {runMessage ? (
+        <p
+          className={cn(
+            "hb-enter rounded-xl border-2 border-ink px-3 py-2 text-xs font-semibold shadow-ink-xs",
+            runMessage.ok ? "bg-block-green text-ink" : "bg-block-red text-block-danger",
+          )}
+          role={runMessage.ok ? "status" : "alert"}
+        >
+          {runMessage.text}
+        </p>
+      ) : null}
 
       {wallets.length === 0 ? (
         <p className="rounded-xl border-2 border-ink bg-block-orange px-3 py-2 text-xs font-semibold text-ink shadow-ink-xs">

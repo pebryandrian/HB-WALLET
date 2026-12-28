@@ -2,11 +2,9 @@
 
 import { useSearchParams } from "next/navigation";
 import { useActionState, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
-import { EASE_OUT } from "@/lib/motion";
 import { isNativeApp, nativePlatform } from "@/lib/native/platform";
 import { signIn, signInWithGoogle, signUp, type AuthState } from "@/lib/auth/actions";
 
@@ -96,33 +94,21 @@ export function AuthForm({ mode }: { mode: "masuk" | "daftar" }) {
       <form action={action} className="flex flex-col gap-4">
         <input type="hidden" name="next" value={next} />
 
-        <AnimatePresence initial={false} mode="wait">
-          {hasUrlError ? (
-            <motion.p
-              key="url-error"
-              initial={{ opacity: 0, height: 0, y: -4 }}
-              animate={{ opacity: 1, height: "auto", y: 0 }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.22, ease: EASE_OUT }}
-              className="overflow-hidden rounded-xl border-2 border-ink bg-block-red px-4 py-3 text-sm font-semibold text-block-danger shadow-ink-xs"
-              role="alert"
-            >
-              Gagal masuk. Coba lagi ya.
-            </motion.p>
-          ) : state?.message ? (
-            <motion.p
-              key="state-message"
-              initial={{ opacity: 0, height: 0, y: -4 }}
-              animate={{ opacity: 1, height: "auto", y: 0 }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.22, ease: EASE_OUT }}
-              className="overflow-hidden rounded-xl border-2 border-ink bg-accent px-4 py-3 text-sm font-semibold text-ink shadow-ink-xs"
-              role="status"
-            >
-              {state.message}
-            </motion.p>
-          ) : null}
-        </AnimatePresence>
+        {hasUrlError ? (
+          <p
+            className="hb-enter rounded-xl border-2 border-ink bg-block-red px-4 py-3 text-sm font-semibold text-block-danger shadow-ink-xs"
+            role="alert"
+          >
+            Gagal masuk. Coba lagi ya.
+          </p>
+        ) : state?.message ? (
+          <p
+            className="hb-enter rounded-xl border-2 border-ink bg-accent px-4 py-3 text-sm font-semibold text-ink shadow-ink-xs"
+            role="status"
+          >
+            {state.message}
+          </p>
+        ) : null}
 
         {!isMasuk ? (
           <Field label="Nama panggilan" htmlFor="full_name" error={state?.fields?.full_name}>
@@ -196,21 +182,11 @@ export function AuthForm({ mode }: { mode: "masuk" | "daftar" }) {
             >
               Lanjut dengan Google
             </Button>
-            <AnimatePresence initial={false}>
-              {nativeGoogleError || googleState?.error ? (
-                <motion.p
-                  key="google-error"
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={{ duration: 0.2, ease: EASE_OUT }}
-                  className="mt-2 overflow-hidden text-center text-xs font-semibold text-danger"
-                  role="alert"
-                >
-                  {nativeGoogleError ?? googleState?.error}
-                </motion.p>
-              ) : null}
-            </AnimatePresence>
+            {nativeGoogleError || googleState?.error ? (
+              <p className="hb-enter mt-2 text-center text-xs font-semibold text-danger" role="alert">
+                {nativeGoogleError ?? googleState?.error}
+              </p>
+            ) : null}
           </form>
         </>
       )}

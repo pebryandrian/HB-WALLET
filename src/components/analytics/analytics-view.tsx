@@ -3,7 +3,6 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion, type Variants } from "framer-motion";
 import { ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatRupiah } from "@/lib/finance/format";
@@ -21,7 +20,6 @@ import {
   type StatsView,
   type ViewDirection,
 } from "@/lib/finance/stats-view";
-import { EASE_OUT } from "@/lib/motion";
 import { renderIcon } from "@/lib/icons";
 import type { AnalyticsPageData } from "@/lib/data/analytics";
 import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs";
@@ -49,22 +47,6 @@ const IncomeExpenseChart = dynamic(
 );
 
 const BAR_COLORS = ["bg-block-pink", "bg-block-blue", "bg-block-green", "bg-accent", "bg-block-orange"];
-
-const LABEL_SWAP_DISTANCE = 12;
-
-/** The period label swaps with the navigation direction (user interaction only). */
-const labelVariants: Variants = {
-  enter: (direction: ViewDirection) => ({
-    opacity: 0,
-    x: direction === 0 ? 0 : direction * LABEL_SWAP_DISTANCE,
-  }),
-  center: { opacity: 1, x: 0, transition: { duration: 0.22, ease: EASE_OUT } },
-  exit: (direction: ViewDirection) => ({
-    opacity: 0,
-    x: direction === 0 ? 0 : direction * -LABEL_SWAP_DISTANCE,
-    transition: { duration: 0.12, ease: EASE_OUT },
-  }),
-};
 
 export function AnalyticsView({
   data,
@@ -216,19 +198,19 @@ export function AnalyticsView({
             {labelWindow.label}
           </p>
           <div aria-hidden className="grid h-8 min-w-0 flex-1 place-items-center overflow-hidden">
-            <AnimatePresence initial={false} custom={labelState.direction}>
-              <motion.p
-                key={labelState.key}
-                custom={labelState.direction}
-                variants={labelVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                className="col-start-1 row-start-1 text-center font-display text-lg font-bold whitespace-nowrap text-fg sm:text-xl"
-              >
-                {labelWindow.label}
-              </motion.p>
-            </AnimatePresence>
+            <p
+              key={labelState.key}
+              className={cn(
+                "col-start-1 row-start-1 text-center font-display text-lg font-bold whitespace-nowrap text-fg sm:text-xl",
+                labelState.direction === 1
+                  ? "hb-slide-next"
+                  : labelState.direction === -1
+                    ? "hb-slide-prev"
+                    : "hb-enter",
+              )}
+            >
+              {labelWindow.label}
+            </p>
           </div>
 
           <button

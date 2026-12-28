@@ -3,7 +3,6 @@
 import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
 import { CloudUpload, Save } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -14,7 +13,6 @@ import { Field, Input, Textarea } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { CategoryPicker } from "@/components/transaction/category-picker";
 import { renderIcon } from "@/lib/icons";
-import { EASE_OUT } from "@/lib/motion";
 import {
   createQueueItem,
   enqueueTransaction,
@@ -263,23 +261,15 @@ export function TransactionForm({
 
       {!isTransfer ? (
         <Field label="Kategori" htmlFor="txn-category" error={fieldErrors.category_id}>
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={typeState === "income" ? "income" : "expense"}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.18, ease: EASE_OUT }}
-            >
-              <CategoryPicker
-                id="txn-category"
-                categories={visibleCategories}
-                value={effectiveCategory}
-                onChange={setCategoryState}
-                typeLabel={typeState === "income" ? "Pemasukan" : "Pengeluaran"}
-              />
-            </motion.div>
-          </AnimatePresence>
+          <div key={typeState === "income" ? "income" : "expense"} className="hb-enter">
+            <CategoryPicker
+              id="txn-category"
+              categories={visibleCategories}
+              value={effectiveCategory}
+              onChange={setCategoryState}
+              typeLabel={typeState === "income" ? "Pemasukan" : "Pengeluaran"}
+            />
+          </div>
         </Field>
       ) : null}
 

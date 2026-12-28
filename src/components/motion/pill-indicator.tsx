@@ -1,38 +1,38 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties, RefObject } from "react";
 
-import type { RefObject } from "react";
+/**
+ * Pill indicator for segmented controls and the bottom navigation.
+ *
+ * No animation runtime: the active item's box is measured relative to the
+ * container and applied as inline left/top/width/height. The `.hb-pill` class
+ * transitions those properties when the selection changes; the pill mounts
+ * once (after the first measurement), so first paint sits in place without
+ * sliding in from the corner.
+ */
 
-export type SlidingRect = {
+export type PillRect = {
   left: number;
   top: number;
   width: number;
   height: number;
 };
 
-export type SlidingRectRefs = {
-  containerRef: RefObject<HTMLElement | null>;
-  itemRefs: RefObject<(HTMLElement | null)[]>;
-};
-
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-function sameRect(a: SlidingRect, b: SlidingRect): boolean {
+function sameRect(a: PillRect, b: PillRect): boolean {
   return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
 }
 
-/**
- * Ukur kotak item relatif terhadap padding-box container — ruang yang dipakai
- * elemen `absolute`. Nilai getBoundingClientRect dibagi skala container supaya
- * hasilnya tetap benar saat parent sedang dianimasikan dengan transform scale
- * (mis. transisi halaman).
- */
-function measureRect(container: HTMLElement, item: HTMLElement): SlidingRect | null {
+function measureRect(container: HTMLElement, item: HTMLElement): PillRect | null {
   const containerRect = container.getBoundingClientRect();
   const itemRect = item.getBoundingClientRect();
   if (container.offsetWidth === 0 || itemRect.width === 0 || itemRect.height === 0) return null;
 
+  // Divide by the visual scale so the pill stays correct while an ancestor
+  // plays an entrance transform (page transition).
   const scale = containerRect.width / container.offsetWidth || 1;
   return {
     left: (itemRect.left - containerRect.left) / scale - container.clientLeft,
@@ -42,19 +42,18 @@ function measureRect(container: HTMLElement, item: HTMLElement): SlidingRect | n
   };
 }
 
-/**
- * Pantau kotak item aktif di dalam container dan perbarui saat ukuran
- * berubah. Pasang `containerRef` di pembungkus `relative` dan isi `itemRefs`
- * lewat ref callback tiap tombol/link; render pil indikator memakai `rect`.
- */
-export function useSlidingRect<C extends HTMLElement = HTMLDivElement>(
+export function usePillRect<C extends HTMLElement = HTMLDivElement>(
   activeIndex: number,
   count: number,
-): SlidingRectRefs & { containerRef: RefObject<C | null>; rect: SlidingRect | null } {
+): {
+  containerRef: RefObject<C | null>;
+  itemRefs: RefObject<(HTMLElement | null)[]>;
+  pillStyle: CSSProperties | null;
+} {
   const containerRef = useRef<C | null>(null);
   const itemRefs = useRef<(HTMLElement | null)[]>([]);
-  const [rect, setRect] = useState<SlidingRect | null>(null);
-  const rectRef = useRef<SlidingRect | null>(null);
+  const [rect, setRect] = useState<PillRect | null>(null);
+  const rectRef = useRef<PillRect | null>(null);
 
   const measure = useCallback(() => {
     const container = containerRef.current;
@@ -62,17 +61,16 @@ export function useSlidingRect<C extends HTMLElement = HTMLDivElement>(
     const next = container && item ? measureRect(container, item) : null;
     const prev = rectRef.current;
     if (prev && next && sameRect(prev, next)) return;
-    // Simpan di ref supaya ResizeObserver tidak memicu render saat nilainya sama.
     rectRef.current = next;
     setRect(next);
   }, [activeIndex]);
 
-  // Ukur sebelum paint supaya pil tidak sempat muncul di posisi 0.
+  // Measure before paint so the pill never shows up at the wrong spot.
   useIsomorphicLayoutEffect(() => {
     measure();
   }, [measure, count]);
 
-  // Ikuti perubahan ukuran container (resize, rotasi layar, dsb.).
+  // Track size changes (rotation, container resize).
   useIsomorphicLayoutEffect(() => {
     const container = containerRef.current;
     if (!container || typeof ResizeObserver === "undefined") return;
@@ -81,7 +79,7 @@ export function useSlidingRect<C extends HTMLElement = HTMLDivElement>(
     return () => observer.disconnect();
   }, [measure]);
 
-  // Font web bisa selesai dimuat setelah pengukuran pertama.
+  // Web fonts can finish loading after the first measurement.
   useEffect(() => {
     if (typeof document === "undefined" || !("fonts" in document)) return;
     let cancelled = false;
@@ -93,5 +91,9 @@ export function useSlidingRect<C extends HTMLElement = HTMLDivElement>(
     };
   }, [measure]);
 
-  return { containerRef, itemRefs, rect };
+  const pillStyle: CSSProperties | null = rect
+    ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+    : null;
+
+  return { containerRef, itemRefs, pillStyle };
 }

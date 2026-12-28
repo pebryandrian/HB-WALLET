@@ -1,11 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/cn";
-import { EASE_OUT } from "@/lib/motion";
 
 /** Panel yang bisa dibuka-tutup, dipakai untuk form tambah/ubah. */
 export function Collapsible({
@@ -23,20 +21,11 @@ export function Collapsible({
   return (
     <div className={className}>
       {trigger({ open, toggle: () => setOpen((v) => !v) })}
-      <AnimatePresence initial={false}>
-        {open ? (
-          <motion.div
-            key="collapsible-content"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.28, ease: EASE_OUT }}
-            className="overflow-hidden"
-          >
-            <div className="mt-4">{children}</div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+      {open ? (
+        <div className="hb-panel-in overflow-hidden">
+          <div className="mt-4">{children}</div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -63,14 +52,9 @@ export function ToggleTrigger({
       )}
     >
       {label}
-      <motion.span
-        aria-hidden
-        animate={{ rotate: open ? 180 : 0 }}
-        transition={{ duration: 0.22, ease: EASE_OUT }}
-        className="flex"
-      >
+      <span aria-hidden className="hb-chevron flex">
         <ChevronDown className="size-4 text-muted" />
-      </motion.span>
+      </span>
     </button>
   );
 }

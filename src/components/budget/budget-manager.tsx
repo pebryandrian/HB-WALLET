@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 
@@ -11,7 +10,6 @@ import { Field, Select } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { ProgressBar } from "@/components/ui/progress";
 import { cn } from "@/lib/cn";
-import { EASE_OUT } from "@/lib/motion";
 import { budgetStatusLine as statusLine } from "@/lib/finance/budget";
 import { formatRupiah } from "@/lib/finance/format";
 import { renderIcon } from "@/lib/icons";
@@ -26,29 +24,17 @@ import type { BudgetPageData } from "@/lib/data/budgets";
 type CategoryOption = BudgetPageData["categories"][number];
 
 function StateMessage({ state }: { state: BudgetState }) {
+  if (!state?.message) return null;
   return (
-    <AnimatePresence initial={false} mode="wait">
-      {state?.message ? (
-        <motion.div
-          key="budget-state-message"
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: "auto" }}
-          exit={{ opacity: 0, height: 0 }}
-          transition={{ duration: 0.2, ease: EASE_OUT }}
-          className="overflow-hidden"
-        >
-          <p
-            className={cn(
-              "mt-1 rounded-xl border-2 border-border px-3 py-2 text-xs font-semibold shadow-nb-xs",
-              state.ok ? "bg-block-green text-ink" : "bg-block-red text-block-danger",
-            )}
-            role={state.ok ? "status" : "alert"}
-          >
-            {state.message}
-          </p>
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
+    <p
+      className={cn(
+        "hb-enter mt-1 rounded-xl border-2 border-border px-3 py-2 text-xs font-semibold shadow-nb-xs",
+        state.ok ? "bg-block-green text-ink" : "bg-block-red text-block-danger",
+      )}
+      role={state.ok ? "status" : "alert"}
+    >
+      {state.message}
+    </p>
   );
 }
 
@@ -266,35 +252,20 @@ function CategoryBudgetCard({
         </Button>
       </div>
 
-      <AnimatePresence initial={false}>
-        {message ? (
-          <motion.p
-            key="category-budget-message"
-            initial={{ opacity: 0, height: 0, y: -4 }}
-            animate={{ opacity: 1, height: "auto", y: 0 }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2, ease: EASE_OUT }}
-            className={cn(
-              "mt-2 overflow-hidden rounded-xl border-2 border-border px-3 py-2 text-xs font-semibold shadow-nb-xs",
-              message.ok ? "bg-block-green text-ink" : "bg-block-red text-block-danger",
-            )}
-            role={message.ok ? "status" : "alert"}
-          >
-            {message.text}
-          </motion.p>
-        ) : null}
-      </AnimatePresence>
+      {message ? (
+        <p
+          className={cn(
+            "hb-enter mt-2 rounded-xl border-2 border-border px-3 py-2 text-xs font-semibold shadow-nb-xs",
+            message.ok ? "bg-block-green text-ink" : "bg-block-red text-block-danger",
+          )}
+          role={message.ok ? "status" : "alert"}
+        >
+          {message.text}
+        </p>
+      ) : null}
 
-      <AnimatePresence initial={false}>
-        {editing ? (
-          <motion.div
-            key="category-budget-form"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.26, ease: EASE_OUT }}
-            className="overflow-hidden"
-          >
+      {editing ? (
+        <div className="hb-panel-in overflow-hidden">
             <form action={action} className="mt-3 flex flex-col gap-3 border-t-2 border-border pt-3">
               <input type="hidden" name="category_id" value={item.categoryId ?? ""} />
               <input type="hidden" name="month" value={monthISO} />
@@ -319,9 +290,8 @@ function CategoryBudgetCard({
                 Simpan perubahan
               </Button>
             </form>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+        </div>
+      ) : null}
     </li>
   );
 }

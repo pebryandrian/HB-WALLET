@@ -4,7 +4,6 @@ import { plusJakarta, spaceGrotesk } from "@/lib/fonts";
 import { LAUNCH_SCRIPT } from "@/lib/launch";
 import { THEME_SCRIPT } from "@/lib/theme";
 import { AppLaunch } from "@/components/launch/app-launch";
-import { MotionProvider } from "@/components/motion/motion-provider";
 import { NativeAppUpdate } from "@/components/native/native-app-update";
 import { NativeBackButton } from "@/components/native/native-back-button";
 import { NativeDeepLinks } from "@/components/native/native-deep-links";
@@ -64,13 +63,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-dvh antialiased">
         <ThemeProvider>
-          <MotionProvider>
-            <AppLaunch />
-            <NativeDeepLinks />
-            <NativeBackButton />
-            <NativeAppUpdate />
-            {children}
-          </MotionProvider>
+          <AppLaunch />
+          <NativeDeepLinks />
+          <NativeBackButton />
+          <NativeAppUpdate />
+          {children}
         </ThemeProvider>
       </body>
     </html>

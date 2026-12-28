@@ -1,10 +1,7 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { Plus } from "lucide-react";
 import Link from "next/link";
-
-import { POP_SPRING } from "@/lib/motion";
 
 /** Tombol tambah transaksi mengambang — target #1 aplikasi ini. */
 export function QuickAddFab({ href = "/transaksi/baru" }: { href?: string }) {
@@ -15,21 +12,11 @@ export function QuickAddFab({ href = "/transaksi/baru" }: { href?: string }) {
         aria-label="Catat transaksi baru"
         className="pointer-events-auto"
       >
-        <motion.span
-          whileHover={{ scale: 1.07 }}
-          whileTap={{ scale: 0.9, x: 3, y: 3 }}
-          transition={POP_SPRING}
-          className="mb-2 flex size-14 items-center justify-center rounded-full border-2 border-ink bg-accent text-ink shadow-ink"
-        >
-          <motion.span
-            animate={{ rotate: [0, 90, 0] }}
-            transition={{ duration: 0.5, delay: 0.6, ease: "easeInOut" }}
-            className="flex"
-            aria-hidden
-          >
+        <span className="hb-lift hb-press-strong mb-2 flex size-14 items-center justify-center rounded-full border-2 border-ink bg-accent text-ink shadow-ink">
+          <span className="hb-fab-plus flex" aria-hidden>
             <Plus className="size-7 stroke-[2.8]" />
-          </motion.span>
-        </motion.span>
+          </span>
+        </span>
       </Link>
     </div>
   );

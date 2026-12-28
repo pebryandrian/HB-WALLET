@@ -22,6 +22,8 @@ export async function loadAnalytics(period: StatsPeriod, rawAnchor?: string) {
 
   const anchorISO =
     rawAnchor && isRealISODate(rawAnchor) ? rawAnchor : toISODate(todayOf());
+  // Profil di-dedupe dengan AppChrome (React.cache), jadi panggilan ini tidak
+  // menambah round-trip; loader tetap menerima profil yang sudah diambil.
   const profile = await getViewerProfile();
   const data = await getAnalyticsPageData(supabase, user.id, period, anchorISO, profile);
   return { data, anchorISO };

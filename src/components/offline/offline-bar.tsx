@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import { CloudUpload, RefreshCw, Trash2, WifiOff, X } from "lucide-react";
 
 import { useOfflineQueue } from "@/components/offline/use-offline-queue";
@@ -9,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
-import { EASE_OUT } from "@/lib/motion";
 import { retryableQueueItems } from "@/lib/offline/queue";
 
 const TYPE_LABEL = { expense: "Pengeluaran", income: "Pemasukan", transfer: "Transfer" } as const;
@@ -43,13 +41,10 @@ export function OfflineBar({ userId }: { userId: string }) {
       : "Transaksi tersimpan di perangkat dan sedang dikirim ke server.";
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: -8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, ease: EASE_OUT }}
+    <section
       aria-label="Status offline dan antrean transaksi"
       className={cn(
-        "mb-5 rounded-card border-2 border-ink p-4 text-ink shadow-ink",
+        "hb-enter mb-5 rounded-card border-2 border-ink p-4 text-ink shadow-ink",
         !online ? "bg-block-orange" : hasErrors ? "bg-block-red text-block-danger" : "bg-accent",
       )}
     >
@@ -61,13 +56,9 @@ export function OfflineBar({ userId }: { userId: string }) {
           {!online ? (
             <WifiOff className="size-4 stroke-[2.5]" />
           ) : (
-            <motion.span
-              animate={syncing ? { rotate: 360 } : { rotate: 0 }}
-              transition={syncing ? { repeat: Infinity, duration: 1, ease: "linear" } : { duration: 0.2 }}
-              className="flex"
-            >
+            <span className={cn("flex", syncing && "hb-spin")}>
               <CloudUpload className="size-4 stroke-[2.5]" />
-            </motion.span>
+            </span>
           )}
         </span>
         <div className="min-w-0 flex-1">
@@ -104,17 +95,8 @@ export function OfflineBar({ userId }: { userId: string }) {
         </div>
       </div>
 
-      <AnimatePresence initial={false}>
-        {expanded && queue.length > 0 ? (
-          <motion.div
-            key="queue-list"
-            id="offline-queue-list"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.24, ease: EASE_OUT }}
-            className="overflow-hidden"
-          >
+      {expanded && queue.length > 0 ? (
+        <div id="offline-queue-list" className="hb-panel-in overflow-hidden">
             <ul className="mt-3 space-y-2.5 border-t-2 border-ink/30 pt-3">
               {queue.map((item) => (
                 <li key={item.clientId} className="rounded-xl border-2 border-ink bg-paper p-3 text-ink">
@@ -166,9 +148,8 @@ export function OfflineBar({ userId }: { userId: string }) {
                 </li>
               ))}
             </ul>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-    </motion.section>
+        </div>
+      ) : null}
+    </section>
   );
 }
