@@ -281,8 +281,11 @@ browser).
    ```
    (Di PowerShell: `$env:CAPACITOR_SERVER_URL='https://<domain-vercel>'; npm run cap:sync`.)
    Tanpa `CAPACITOR_SERVER_URL`, WebView memuat `cap-web/` (placeholder) — tidak untuk produksi.
-2. Supabase → **Authentication → URL Configuration → Redirect URLs**: tambahkan
-   `app.hbwallet.mobile://auth/callback` (dipakai login Google di aplikasi native).
+2. Supabase → **Authentication → URL Configuration → Redirect URLs**: pastikan
+   `https://<domain-produksi>/auth/callback` sudah ada (dipakai login Google web & native).
+   Native memakai `/auth/callback?native=1` lalu meneruskan `code` lewat deep link
+   `app.hbwallet.mobile://auth/callback`; menambahkan custom scheme di daftar Redirect URLs
+   opsional (tidak diperlukan lagi).
 3. Android: butuh **Android Studio** (JDK 21 + Android SDK 37). Jalankan `npm run cap:android`,
    lalu **Run** ke emulator/HP atau **Build → Generate Signed App Bundle / APK** untuk Play Store.
 4. iOS (butuh macOS + Xcode): jalankan `npm run cap:ios`, pilih signing team, lalu Run/Archive
@@ -293,9 +296,10 @@ browser).
 
 Catatan native:
 - **Login Google** di aplikasi native memakai Browser plugin (Custom Tab /
-  SFSafariViewController) dan dikembalikan lewat deep link
-  `app.hbwallet.mobile://auth/callback` → `/auth/native-callback` (tukar `code` jadi sesi
-  cookie). Login email/password berjalan langsung di WebView.
+  SFSafariViewController). Supabase mengarahkan balik ke HTTPS `/auth/callback?native=1`
+  (sudah diizinkan untuk web), route itu meneruskan `code` ke deep link
+  `app.hbwallet.mobile://auth/callback`, lalu WebView memanggil `/auth/native-callback`
+  untuk menukar `code` jadi sesi cookie. Login email/password berjalan langsung di WebView.
 - **Tombol kembali Android** kembali ke halaman sebelumnya; di halaman awal menekan dua kali
   dalam 2 detik akan meminimalkan aplikasi.
 - **Notifikasi push native (FCM/APNs)**: aplikasi native memakai plugin

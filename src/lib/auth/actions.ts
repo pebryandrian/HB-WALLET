@@ -135,11 +135,13 @@ export async function signInWithGoogle(
   const supabase = await createClient();
   const origin = await requestOrigin();
 
-  // Di aplikasi native, redirect diarahkan ke custom scheme yang ditangkap
-  // aplikasi (deep link), bukan ke /auth/callback server — WebView tetap
-  // memuat origin server sehingga cookie sesi dibagi.
+  // Di aplikasi native, redirect OAuth tetap ke HTTPS /auth/callback?native=1
+  // (sudah diizinkan di Supabase untuk login web). Route itu tidak menukar code
+  // di Custom Tab (cookie PKCE ada di WebView), melainkan meneruskan code ke
+  // deep link app.hbwallet.mobile://auth/callback agar WebView yang menukarnya
+  // lewat /auth/native-callback. Tidak bergantung pada allowlist custom scheme.
   const redirectTo = native
-    ? `app.hbwallet.mobile://auth/callback?next=${encodeURIComponent(next)}`
+    ? `${origin}/auth/callback?native=1&next=${encodeURIComponent(next)}`
     : `${origin}/auth/callback?next=${encodeURIComponent(next)}`;
 
   const { data: oauth, error } = await supabase.auth.signInWithOAuth({

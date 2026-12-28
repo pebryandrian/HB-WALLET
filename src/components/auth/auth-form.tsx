@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useActionState, useState } from "react";
+import { useActionState, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
@@ -12,6 +12,24 @@ import { AuthShell } from "./auth-shell";
 import { AuthLink, GoogleIcon } from "./auth-parts";
 
 const initialState: AuthState = undefined;
+const noopSubscribe = () => () => undefined;
+
+/** True bila berjalan di shell native; server selalu false agar hidrasi aman. */
+function useNativeShell(): boolean {
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => isNativeApp(),
+    () => false,
+  );
+}
+
+function useNativePlatform(): "android" | "ios" | "web" {
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => nativePlatform(),
+    () => "web",
+  );
+}
 
 export function AuthForm({ mode }: { mode: "masuk" | "daftar" }) {
   const params = useSearchParams();
@@ -23,12 +41,13 @@ export function AuthForm({ mode }: { mode: "masuk" | "daftar" }) {
   const [googleState, googleAction, googlePending] = useActionState(signInWithGoogle, undefined);
   const [nativeGoogleError, setNativeGoogleError] = useState<string | null>(null);
   const [nativeGooglePending, setNativeGooglePending] = useState(false);
-  const native = isNativeApp();
+  const native = useNativeShell();
+  const platform = useNativePlatform();
   // iOS App Store (Guideline 4.8): aplikasi yang menawarkan login pihak ketiga
   // (Google) wajib menyediakan Sign in with Apple atau alternatif setara.
   // Di aplikasi iOS native, tombol Google disembunyikan; pengguna memakai
   // email + password atau login lewat web (Safari) yang didukung penuh.
-  const hideGoogleOnIos = native && nativePlatform() === "ios";
+  const hideGoogleOnIos = native && platform === "ios";
 
   /**
    * Di aplikasi native, URL OAuth dari server action dibuka lewat Browser
@@ -69,9 +88,11 @@ export function AuthForm({ mode }: { mode: "masuk" | "daftar" }) {
         isMasuk ? (
           <>
             Belum punya akun? <AuthLink href="/daftar">Daftar</AuthLink>
-            <span className="mx-auto mt-1.5 block text-xs">
-              Pakai HP Android? <AuthLink href="/unduh">Unduh aplikasinya</AuthLink>
-            </span>
+            {native ? null : (
+              <span className="mx-auto mt-1.5 block text-xs">
+                Pakai HP Android? <AuthLink href="/unduh">Unduh aplikasinya</AuthLink>
+              </span>
+            )}
           </>
         ) : (
           <span>

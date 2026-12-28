@@ -26,6 +26,23 @@ export function nativePlatform(): "android" | "ios" | "web" {
   }
 }
 
+/**
+ * Susun URL deep link `app.hbwallet.mobile://auth/callback` dari hasil OAuth
+ * (code / error + tujuan internal). Dipakai route `/auth/callback` mode
+ * native dan bisa diuji tanpa browser.
+ */
+export function buildNativeAuthCallbackUrl(input: {
+  code?: string | null;
+  next?: string | null;
+  error?: boolean;
+}): string {
+  const params = new URLSearchParams();
+  if (input.error || !input.code) params.set("error", "1");
+  else params.set("code", input.code);
+  params.set("next", safeNextPath(input.next));
+  return `${NATIVE_APP_ID}://auth/callback?${params.toString()}`;
+}
+
 export interface NativeAuthCallback {
   code: string | null;
   next: string;

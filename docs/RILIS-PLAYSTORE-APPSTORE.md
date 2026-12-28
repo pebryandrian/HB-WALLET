@@ -114,7 +114,7 @@ Catatan iOS:
     buat kunci APNs (.p8), catat Key ID + Team ID, isi `APNS_KEY_ID`, `APNS_TEAM_ID`,
     `APNS_PRIVATE_KEY` di env Vercel production. Aktifkan capability Push Notifications di Xcode
     (entitlement `App.entitlements` sudah disiapkan).
-- [ ] Supabase Redirect URLs: `/auth/callback`, `/auth/native-callback`, `app.hbwallet.mobile://auth/callback`.
+- [ ] Supabase Redirect URLs: `https://<domain-produksi>/auth/callback` (wajib; dipakai login Google web & native). `app.hbwallet.mobile://auth/callback` opsional.
 - [ ] Uji hapus akun di akun percobaan (bukan akun utama).
 - [ ] Uji login email/password + Google di perangkat nyata.
 - [ ] Siapkan akun demo untuk reviewer kedua store.
