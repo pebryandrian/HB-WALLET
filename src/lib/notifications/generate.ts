@@ -16,7 +16,6 @@ import {
   type RecurringRuleLite,
 } from "@/lib/notifications/rules";
 import { resolveNotificationPrefs } from "@/lib/notifications/prefs";
-import { subscriptionAllowsKind } from "@/lib/notifications/push";
 import {
   getVapidConfigFromEnv,
   pushPayloadFromNotification,
@@ -31,7 +30,10 @@ type TxnRow = { type: "expense" | "income" | "transfer"; category_id: string | n
 
 /**
  * Kirim notifikasi push (Web Push) untuk notifikasi yang BARU dibuat ke semua
- * perangkat pengguna yang berlangganan dan masih menginginkan jenis tersebut.
+ * perangkat pengguna yang berlangganan. Preferensi jenis notifikasi (budget,
+ * tagihan rutin, catat harian) adalah preferensi akun di `profiles.meta`
+ * dan sudah menyaring kandidat sebelum sampai ke sini; kolom lama
+ * `budget_enabled`/`recurring_enabled` per perangkat tidak dipakai lagi.
  * Best-effort: kegagalan jaringan/push tidak pernah menggagalkan pemanggil.
  * Langganan yang sudah mati (404/410) dihapus otomatis.
  */
@@ -50,7 +52,7 @@ export async function sendPushForNotifications(
   try {
     const { data, error } = await supabase
       .from("push_subscriptions")
-      .select("id, user_id, endpoint, p256dh, auth, budget_enabled, recurring_enabled")
+      .select("id, user_id, endpoint, p256dh, auth")
       .eq("user_id", userId);
     if (error) return empty;
     subscriptions.push(...((data ?? []) as PushSubscriptionRow[]));
@@ -64,10 +66,7 @@ export async function sendPushForNotifications(
   let removed = 0;
 
   for (const subscription of subscriptions) {
-    const dead = false;
     for (const item of items) {
-      if (dead) break;
-      if (!subscriptionAllowsKind(subscription, item.kind)) continue;
       const payload = pushPayloadFromNotification(item);
       const res = await sendWebPush(subscription, payload, { vapid, fetchImpl: options.fetchImpl });
       if (res.ok) {
@@ -97,9 +96,10 @@ export async function sendPushForNotifications(
  * - pengingat catat harian (hanya saat diminta cron `dailyReminder: true` dan
  *   bila pengguna mengaktifkan "Pengingat catat harian" di Pengaturan).
  *
- * Preferensi akun di `profiles.meta.notifPrefs` menyaring jenis yang dibuat:
- * `budget: false` menonaktifkan peringatan budget; `daily: true` mengaktifkan
- * pengingat catat harian.
+ * Preferensi akun di `profiles.meta.notifPrefs` menyaring jenis yang dibuat
+ * (berlaku juga untuk push): `budget: false` menonaktifkan peringatan budget,
+ * `recurring: false` menonaktifkan pengingat tagihan rutin, `daily: true`
+ * mengaktifkan pengingat catat harian.
  *
  * Idempoten: kandidat yang `key`-nya sudah tersimpan dilewati, dan unique
  * constraint `(user_id, key)` menangani balapan insert. Mengembalikan jumlah
@@ -205,7 +205,9 @@ export async function generateNotifications(
   const candidates: NotificationCandidate[] = [
     ...(prefs.budget ? buildBudgetThresholdNotifications(progress, period.monthISO) : []),
     ...buildDailyReminderNotifications({ enabled: wantDaily, hasTransactionToday, todayISO }),
-    ...buildRecurringReminderNotifications((ruleRows ?? []) as RecurringRuleLite[], todayISO),
+    ...(prefs.recurring
+      ? buildRecurringReminderNotifications((ruleRows ?? []) as RecurringRuleLite[], todayISO)
+      : []),
   ];
   if (candidates.length === 0) return { created: 0 };
 

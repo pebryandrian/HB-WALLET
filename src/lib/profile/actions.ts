@@ -91,11 +91,12 @@ export type NotificationPrefsState = { ok?: boolean; message?: string } | undefi
 /**
  * Simpan preferensi notifikasi tingkat akun (`profiles.meta.notifPrefs`):
  * - `budget`: peringatan budget 80%/100% (in-app + push),
- * - `daily`: pengingat "catat harian" yang dikirim penjadwal harian.
+ * - `daily`: pengingat "catat harian" yang dikirim penjadwal harian,
+ * - `recurring`: pengingat tagihan rutin (in-app + push).
  * Kunci `meta` lain (mis. `themeChosen`) dipertahankan.
  */
 export async function saveNotificationPrefs(
-  input: { budget?: boolean; daily?: boolean },
+  input: { budget?: boolean; daily?: boolean; recurring?: boolean },
 ): Promise<NotificationPrefsState> {
   const { supabase, user } = await getCurrentUser();
   if (!user) return { ok: false, message: "Sesi habis. Muat ulang halaman lalu coba lagi." };
@@ -111,6 +112,7 @@ export async function saveNotificationPrefs(
   const next = {
     budget: typeof input.budget === "boolean" ? input.budget : existing.budget,
     daily: typeof input.daily === "boolean" ? input.daily : existing.daily,
+    recurring: typeof input.recurring === "boolean" ? input.recurring : existing.recurring,
   };
 
   const { error } = await supabase

@@ -4,7 +4,8 @@
  * Disimpan di `profiles.meta.notifPrefs` JSONB supaya tidak membutuhkan
  * migrasi baru dan tetap bisa dibaca/ditulis bersama meta lain (mis. tema).
  * Semua field opsional saat dibaca: data lama tanpa `notifPrefs` memakai
- * default `{ budget: true, daily: false }`.
+ * default `{ budget: true, daily: false, recurring: true }`. Preferensi ini
+ * satu-satunya sumber untuk jenis notifikasi (in-app maupun push).
  */
 
 export const NOTIFICATION_PREFS_META_KEY = "notifPrefs";
@@ -12,11 +13,13 @@ export const NOTIFICATION_PREFS_META_KEY = "notifPrefs";
 export interface NotificationPrefs {
   budget: boolean;
   daily: boolean;
+  recurring: boolean;
 }
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   budget: true,
   daily: false,
+  recurring: true,
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -31,6 +34,8 @@ export function resolveNotificationPrefs(meta: unknown): NotificationPrefs {
   return {
     budget: typeof prefs?.budget === "boolean" ? prefs.budget : DEFAULT_NOTIFICATION_PREFS.budget,
     daily: typeof prefs?.daily === "boolean" ? prefs.daily : DEFAULT_NOTIFICATION_PREFS.daily,
+    recurring:
+      typeof prefs?.recurring === "boolean" ? prefs.recurring : DEFAULT_NOTIFICATION_PREFS.recurring,
   };
 }
 
@@ -41,6 +46,10 @@ export function mergeNotificationPrefsMeta(
 ): Record<string, unknown> {
   return {
     ...(asRecord(meta) ?? {}),
-    [NOTIFICATION_PREFS_META_KEY]: { budget: prefs.budget, daily: prefs.daily },
+    [NOTIFICATION_PREFS_META_KEY]: {
+      budget: prefs.budget,
+      daily: prefs.daily,
+      recurring: prefs.recurring,
+    },
   };
 }

@@ -21,9 +21,7 @@ import {
   isAllowedPushEndpoint,
   isValidVapidPublicKey,
   normalizePushSubscription,
-  pushKindPref,
   pushSupportMessage,
-  subscriptionAllowsKind,
   uint8ArrayToBase64Url,
 } from "@/lib/notifications/push";
 import {
@@ -40,7 +38,6 @@ import {
   removePushSubscription,
   savePushSubscription,
   sendTestPush,
-  setPushCategoryPreference,
 } from "@/lib/notifications/push-actions";
 
 const enc = new TextEncoder();
@@ -347,17 +344,7 @@ describe("push payload helpers", () => {
     expect(buildTestPushPayload(new Date("2026-12-27T10:05:00Z"))).toMatchObject({ tag: "push-test", url: "/notifikasi" });
   });
 
-  it("maps notification kinds to device preferences", () => {
-    expect(pushKindPref("budget_threshold")).toBe("budget");
-    expect(pushKindPref("recurring_due")).toBe("recurring");
-    const sub = { budget_enabled: true, recurring_enabled: false };
-    expect(subscriptionAllowsKind(sub, "budget_threshold")).toBe(true);
-    expect(subscriptionAllowsKind(sub, "recurring_due")).toBe(false);
-    expect(subscriptionAllowsKind({}, "recurring_due")).toBe(true);
-    expect(subscriptionAllowsKind({ budget_enabled: null }, "budget_threshold")).toBe(true);
-    // Daily reminder follows the account pref, never the per-device budget toggle.
-    expect(pushKindPref("daily_reminder")).toBe("budget");
-    expect(subscriptionAllowsKind({ budget_enabled: false, recurring_enabled: false }, "daily_reminder")).toBe(true);
+  it("describes push support states", () => {
     expect(pushSupportMessage("insecure")).toMatch(/HTTPS/);
     expect(pushSupportMessage("needs-production")).toMatch(/build produksi/);
     expect(pushSupportMessage("unsupported")).toMatch(/belum mendukung/);
@@ -379,11 +366,12 @@ describe("sendPushForNotifications", () => {
     };
   }
 
-  it("sends only to subscriptions that allow the kind, and removes gone ones", async () => {
+  it("sends to every subscription of the account (account prefs already filtered) and removes gone ones", async () => {
     const vapid = { ...(await generateVapidKeys()), subject: "mailto:test@example.com" };
     const tables: Record<string, Row[]> = {
       push_subscriptions: [
         await subscriptionRow("s1", USER_ID),
+        // Legacy per-device column is ignored: the account pref decides.
         await subscriptionRow("s2", USER_ID, { budget_enabled: false }),
         await subscriptionRow("s3", USER_ID),
         await subscriptionRow("s4", OTHER_ID),
@@ -394,7 +382,6 @@ describe("sendPushForNotifications", () => {
     const fetchImpl = (async (url: string | URL | Request) => {
       urls.push(String(url));
       // s3 endpoint is gone.
-        // s3 endpoint is gone.
       return new Response(null, { status: String(url).endsWith("/s3") ? 410 : 201 });
     }) as typeof fetch;
 
@@ -404,9 +391,10 @@ describe("sendPushForNotifications", () => {
       [{ kind: "budget_threshold", title: "Budget 80%", body: "Sisa dikit", url: "/budget", tag: "budget:1" }],
       { vapid, fetchImpl },
     );
-    expect(res).toEqual({ sent: 1, failed: 1, removed: 1 });
+    expect(res).toEqual({ sent: 2, failed: 1, removed: 1 });
     expect(urls.sort()).toEqual([
       "https://fcm.googleapis.com/fcm/send/s1",
+      "https://fcm.googleapis.com/fcm/send/s2",
       "https://fcm.googleapis.com/fcm/send/s3",
     ]);
     expect(fake.tables.push_subscriptions.map((s) => s.id)).toEqual(["s1", "s2", "s4"]);
@@ -470,8 +458,6 @@ describe("push actions", () => {
       p256dh: VECTOR.uaPublic,
       auth: VECTOR.auth,
       user_agent: "TestBrowser/1.0",
-      budget_enabled: true,
-      recurring_enabled: true,
     });
 
     // Same endpoint again → update, not duplicate.
@@ -507,21 +493,13 @@ describe("push actions", () => {
     expect(missing?.message).toMatch(/migrasi 0011/i);
   });
 
-  it("updates category preferences and removes subscriptions only for the owner", async () => {
-    const keys = await generateVapidKeys();
-    setEnv(keys);
+  it("removes subscriptions only for the owner", async () => {
     const fake = setup({
       push_subscriptions: [
-        { id: "p1", user_id: USER_ID, endpoint: "https://fcm.googleapis.com/fcm/send/dev1", p256dh: VECTOR.uaPublic, auth: VECTOR.auth, budget_enabled: true, recurring_enabled: true },
-        { id: "p2", user_id: OTHER_ID, endpoint: "https://fcm.googleapis.com/fcm/send/dev2", p256dh: VECTOR.uaPublic, auth: VECTOR.auth, budget_enabled: true, recurring_enabled: true },
+        { id: "p1", user_id: USER_ID, endpoint: "https://fcm.googleapis.com/fcm/send/dev1", p256dh: VECTOR.uaPublic, auth: VECTOR.auth },
+        { id: "p2", user_id: OTHER_ID, endpoint: "https://fcm.googleapis.com/fcm/send/dev2", p256dh: VECTOR.uaPublic, auth: VECTOR.auth },
       ],
     });
-
-    expect((await setPushCategoryPreference("https://fcm.googleapis.com/fcm/send/dev1", "budget", false))?.ok).toBe(true);
-    expect(fake.tables.push_subscriptions[0]).toMatchObject({ budget_enabled: false, recurring_enabled: true });
-    expect((await setPushCategoryPreference("https://fcm.googleapis.com/fcm/send/dev2", "budget", false))?.ok).toBe(false);
-    expect(fake.tables.push_subscriptions[1].budget_enabled).toBe(true);
-    expect((await setPushCategoryPreference("https://fcm.googleapis.com/fcm/send/dev1", "other" as never, true))?.ok).toBe(false);
 
     // Removing someone else's endpoint does nothing.
     expect((await removePushSubscription("https://fcm.googleapis.com/fcm/send/dev2"))?.ok).toBe(true);
@@ -562,7 +540,6 @@ describe("push actions", () => {
     setup({ push_subscriptions: [] }, null);
     expect((await savePushSubscription({ endpoint: "https://x.test/a", p256dh: VECTOR.uaPublic, auth: VECTOR.auth }))?.message).toMatch(/sesi habis/i);
     expect((await removePushSubscription("https://x.test/a"))?.message).toMatch(/sesi habis/i);
-    expect((await setPushCategoryPreference("https://x.test/a", "budget", true))?.message).toMatch(/sesi habis/i);
     expect((await sendTestPush())?.message).toMatch(/sesi habis/i);
 
     state.current = { userId: USER_ID, supabase: createFakeSupabase({ push_subscriptions: [] }).supabase };

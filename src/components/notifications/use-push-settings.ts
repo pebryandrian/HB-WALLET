@@ -2,16 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import {
-  isValidVapidPublicKey,
-  pushSupportMessage,
-  type PushKindPref,
-} from "@/lib/notifications/push";
+import { isValidVapidPublicKey, pushSupportMessage } from "@/lib/notifications/push";
 import { isNativeApp, NATIVE_PUSH_MESSAGE } from "@/lib/native/platform";
 import {
   removePushSubscription,
   savePushSubscription,
-  setPushCategoryPreference,
   sendTestPush,
 } from "@/lib/notifications/push-actions";
 
@@ -25,20 +20,13 @@ export type PushUiStatus =
   | "off"
   | "on";
 
-export interface PushPrefs {
-  budget: boolean;
-  recurring: boolean;
-}
-
 export interface PushSettingsController {
   status: PushUiStatus;
-  prefs: PushPrefs;
   message: string | null;
   busy: boolean;
   enable: () => Promise<void>;
   disable: () => Promise<void>;
   sendTest: () => Promise<void>;
-  togglePref: (pref: PushKindPref, enabled: boolean) => Promise<void>;
 }
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
@@ -89,35 +77,15 @@ function saveEndpoint(endpoint: string | null) {
 
 /**
  * Kelola langganan Web Push perangkat ini: cek dukungan browser, minta izin,
- * subscribe via service worker `/sw.js`, simpan endpoint ke server, dan atur
- * preferensi jenis notifikasi per perangkat.
+ * subscribe via service worker `/sw.js`, simpan endpoint ke server, dan kirim
+ * notifikasi tes. Jenis notifikasi yang dikirim mengikuti preferensi akun
+ * (`profiles.meta.notifPrefs`), bukan setelan per perangkat.
  */
 export function usePushSettings(): PushSettingsController {
   const [status, setStatus] = useState<PushUiStatus>("loading");
-  const [prefs, setPrefs] = useState<PushPrefs>({ budget: true, recurring: true });
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [endpoint, setEndpoint] = useState<string | null>(null);
-
-  const loadPrefs = useCallback(async (activeEndpoint: string) => {
-    try {
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const { data } = await supabase
-        .from("push_subscriptions")
-        .select("budget_enabled, recurring_enabled")
-        .eq("endpoint", activeEndpoint)
-        .maybeSingle();
-      if (data) {
-        setPrefs({
-          budget: data.budget_enabled !== false,
-          recurring: data.recurring_enabled !== false,
-        });
-      }
-    } catch {
-      // preferensi lokal tidak wajib; default aktif
-    }
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -149,7 +117,6 @@ export function usePushSettings(): PushSettingsController {
             setEndpoint(subscription.endpoint);
             saveEndpoint(subscription.endpoint);
             setStatus("on");
-            void loadPrefs(subscription.endpoint);
             return;
           }
           setStatus("off");
@@ -171,7 +138,7 @@ export function usePushSettings(): PushSettingsController {
     return () => {
       cancelled = true;
     };
-  }, [loadPrefs]);
+  }, []);
 
   const enable = useCallback(async () => {
     if (busy) return;
@@ -228,14 +195,13 @@ export function usePushSettings(): PushSettingsController {
       saveEndpoint(subscription.endpoint);
       setStatus("on");
       setMessage(res.message ?? "Notifikasi push diaktifkan.");
-      void loadPrefs(subscription.endpoint);
     } catch {
       setMessage("Gagal mengaktifkan notifikasi push. Periksa izin browser lalu coba lagi.");
       setStatus("off");
     } finally {
       setBusy(false);
     }
-  }, [busy, loadPrefs]);
+  }, [busy]);
 
   const disable = useCallback(async () => {
     if (busy) return;
@@ -256,7 +222,6 @@ export function usePushSettings(): PushSettingsController {
       setEndpoint(null);
       saveEndpoint(null);
       setStatus("off");
-      setPrefs({ budget: true, recurring: true });
       setMessage("Notifikasi push dinonaktifkan di perangkat ini.");
     } catch {
       setMessage("Gagal menonaktifkan notifikasi push. Coba lagi.");
@@ -279,19 +244,5 @@ export function usePushSettings(): PushSettingsController {
     }
   }, [busy]);
 
-  const togglePref = useCallback(
-    async (pref: PushKindPref, enabled: boolean) => {
-      setPrefs((prev) => ({ ...prev, [pref]: enabled }));
-      if (!endpoint) return;
-      try {
-        const res = await setPushCategoryPreference(endpoint, pref, enabled);
-        if (res?.ok === false && res.message) setMessage(res.message);
-      } catch {
-        setMessage("Gagal menyimpan preferensi notifikasi.");
-      }
-    },
-    [endpoint],
-  );
-
-  return { status, prefs, message, busy, enable, disable, sendTest, togglePref };
+  return { status, message, busy, enable, disable, sendTest };
 }

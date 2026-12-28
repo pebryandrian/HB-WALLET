@@ -201,6 +201,16 @@ describe("generateNotifications", () => {
     expect(res2.created).toBe(0);
   });
 
+  it("skips recurring reminders when the account turned the recurring pref off", async () => {
+    const tables = baseTables();
+    tables.profiles = [{ id: USER_ID, month_start_day: 1, meta: { notifPrefs: { budget: true, daily: false, recurring: false } } }];
+    tables.notifications = [];
+    const fake = setup(tables);
+    const res = await generateNotifications(fake.supabase as never, USER_ID, new Date("2026-12-27T10:00:00.000Z"));
+    expect(res.created).toBe(1);
+    expect(fake.tables.notifications.map((n) => n.kind)).toEqual(["budget_threshold"]);
+  });
+
   it("skips budget warnings when the account turned the budget pref off, but keeps recurring reminders", async () => {
     const tables = baseTables();
     tables.profiles = [{ id: USER_ID, month_start_day: 1, meta: { notifPrefs: { budget: false, daily: false } } }];

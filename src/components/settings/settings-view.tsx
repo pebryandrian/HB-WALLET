@@ -69,7 +69,7 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
   const [prefMessage, setPrefMessage] = useState<string | null>(null);
   const [savingPrefs, startSavingPrefs] = useTransition();
 
-  function togglePref(key: "budget" | "daily") {
+  function togglePref(key: "budget" | "daily" | "recurring") {
     const next = { ...prefs, [key]: !prefs[key] };
     setPrefs(next);
     setPrefMessage(null);
@@ -174,7 +174,7 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
             <span>
               <span className="block text-sm font-semibold text-fg">Pengingat budget</span>
               <span className="mt-0.5 block text-xs text-muted">
-                Peringatan in-app saat pemakaian mencapai 80% dan 100%.
+                Peringatan (in-app & push) saat pemakaian mencapai 80% dan 100%.
               </span>
             </span>
             <input
@@ -200,8 +200,23 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
               className="size-5 accent-[var(--fg)]"
             />
           </label>
+          <label className="flex min-h-12 items-center justify-between gap-3 py-2.5">
+            <span>
+              <span className="block text-sm font-semibold text-fg">Pengingat tagihan rutin</span>
+              <span className="mt-0.5 block text-xs text-muted">
+                Peringatan saat aturan berulang mendekati jatuh tempo.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={prefs.recurring}
+              disabled={savingPrefs}
+              onChange={() => togglePref("recurring")}
+              className="size-5 accent-[var(--fg)]"
+            />
+          </label>
         </div>
-        <PushSettings />
+        <PushSettings accountPrefs={prefs} />
         {prefMessage ? (
           <p className="hb-enter mt-2 text-xs font-medium text-muted" role="status">
             {prefMessage}

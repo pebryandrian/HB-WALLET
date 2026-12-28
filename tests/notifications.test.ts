@@ -194,28 +194,32 @@ describe("buildDailyReminderNotifications", () => {
 });
 
 describe("notification preferences", () => {
-  it("defaults to budget on and daily off for legacy profiles", () => {
+  it("defaults to budget and recurring on and daily off for legacy profiles", () => {
     expect(resolveNotificationPrefs(null)).toEqual(DEFAULT_NOTIFICATION_PREFS);
-    expect(resolveNotificationPrefs({})).toEqual({ budget: true, daily: false });
-    expect(resolveNotificationPrefs({ themeChosen: true })).toEqual({ budget: true, daily: false });
-    expect(resolveNotificationPrefs("rusak")).toEqual({ budget: true, daily: false });
+    expect(resolveNotificationPrefs({})).toEqual({ budget: true, daily: false, recurring: true });
+    expect(resolveNotificationPrefs({ themeChosen: true })).toEqual({ budget: true, daily: false, recurring: true });
+    expect(resolveNotificationPrefs("rusak")).toEqual({ budget: true, daily: false, recurring: true });
   });
 
   it("reads stored booleans and ignores non-boolean values", () => {
-    expect(resolveNotificationPrefs({ notifPrefs: { budget: false, daily: true } })).toEqual({
+    expect(resolveNotificationPrefs({ notifPrefs: { budget: false, daily: true, recurring: false } })).toEqual({
       budget: false,
       daily: true,
+      recurring: false,
     });
-    expect(resolveNotificationPrefs({ notifPrefs: { budget: "no", daily: 1 } })).toEqual({
+    expect(resolveNotificationPrefs({ notifPrefs: { budget: "no", daily: 1, recurring: 0 } })).toEqual({
       budget: true,
       daily: false,
+      recurring: true,
     });
   });
 
   it("merges prefs into meta without dropping other keys", () => {
-    expect(mergeNotificationPrefsMeta({ themeChosen: true }, { budget: false, daily: true })).toEqual({
+    expect(
+      mergeNotificationPrefsMeta({ themeChosen: true }, { budget: false, daily: true, recurring: false }),
+    ).toEqual({
       themeChosen: true,
-      notifPrefs: { budget: false, daily: true },
+      notifPrefs: { budget: false, daily: true, recurring: false },
     });
   });
 });

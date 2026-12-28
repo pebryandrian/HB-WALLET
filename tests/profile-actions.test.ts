@@ -160,7 +160,7 @@ describe("saveNotificationPrefs", () => {
     expect(fake.tables.profiles[0].meta).toEqual({
       themeChosen: true,
       timezone: "Asia/Jakarta",
-      notifPrefs: { budget: true, daily: true },
+      notifPrefs: { budget: true, daily: true, recurring: true },
     });
   });
 
@@ -169,9 +169,17 @@ describe("saveNotificationPrefs", () => {
       profiles: [{ id: USER_ID, full_name: "Hasna", theme: "dark", month_start_day: 1 }],
     });
     await saveNotificationPrefs({ budget: false });
-    expect(fake.tables.profiles[0].meta).toEqual({ notifPrefs: { budget: false, daily: false } });
+    expect(fake.tables.profiles[0].meta).toEqual({
+      notifPrefs: { budget: false, daily: false, recurring: true },
+    });
     await saveNotificationPrefs({ daily: true });
-    expect(fake.tables.profiles[0].meta).toEqual({ notifPrefs: { budget: false, daily: true } });
+    expect(fake.tables.profiles[0].meta).toEqual({
+      notifPrefs: { budget: false, daily: true, recurring: true },
+    });
+    await saveNotificationPrefs({ recurring: false });
+    expect(fake.tables.profiles[0].meta).toEqual({
+      notifPrefs: { budget: false, daily: true, recurring: false },
+    });
   });
 
   it("requires a session", async () => {

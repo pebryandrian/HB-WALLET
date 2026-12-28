@@ -13,8 +13,6 @@ export const DEFAULT_VAPID_SUBJECT = "mailto:admin@hbwallet.app";
 export const PUSH_TITLE_MAX = 120;
 export const PUSH_BODY_MAX = 300;
 
-export type PushKindPref = "budget" | "recurring";
-
 export interface PushPayload {
   title: string;
   body: string;
@@ -49,23 +47,6 @@ export function isValidVapidPublicKey(value: string | null | undefined): value i
   } catch {
     return false;
   }
-}
-
-/** Jenis notifikasi → preferensi perangkat yang mengaturnya. */
-export function pushKindPref(kind: string): PushKindPref {
-  return kind === "recurring_due" ? "recurring" : "budget";
-}
-
-/** True bila langganan perangkat ini masih ingin menerima jenis notifikasi tersebut. */
-export function subscriptionAllowsKind(
-  subscription: { budget_enabled?: boolean | null; recurring_enabled?: boolean | null },
-  kind: string,
-): boolean {
-  // Pengingat catat harian diatur di preferensi akun (profiles.meta.notifPrefs),
-  // bukan per perangkat: semua langganan menerimanya selama akun mengaktifkannya.
-  if (kind === "daily_reminder") return true;
-  if (pushKindPref(kind) === "recurring") return subscription.recurring_enabled !== false;
-  return subscription.budget_enabled !== false;
 }
 
 /** Ringkas judul/isi agar payload push tetap kecil dan rapi di notifikasi OS. */

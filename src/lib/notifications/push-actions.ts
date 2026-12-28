@@ -2,11 +2,7 @@
 
 import { getCurrentUser } from "@/lib/auth/session";
 import { isMissingMigrationObject, mapDbError } from "@/lib/errors";
-import {
-  buildTestPushPayload,
-  normalizePushSubscription,
-  type PushKindPref,
-} from "@/lib/notifications/push";
+import { buildTestPushPayload, normalizePushSubscription } from "@/lib/notifications/push";
 import { getVapidConfigFromEnv, sendWebPush } from "@/lib/notifications/web-push";
 
 export type PushState = { ok?: boolean; message?: string; id?: string } | undefined;
@@ -81,8 +77,6 @@ export async function savePushSubscription(input: {
       p256dh,
       auth,
       user_agent: (input.userAgent ?? "").slice(0, 300) || null,
-      budget_enabled: true,
-      recurring_enabled: true,
     })
     .select("id")
     .single();
@@ -112,32 +106,6 @@ export async function removePushSubscription(endpoint: string): Promise<PushStat
   return { ok: true, message: "Notifikasi push dinonaktifkan di perangkat ini." };
 }
 
-/** Atur preferensi jenis notifikasi push untuk perangkat (endpoint) ini. */
-export async function setPushCategoryPreference(
-  endpoint: string,
-  pref: PushKindPref,
-  enabled: boolean,
-): Promise<PushState> {
-  const { supabase, user } = await getCurrentUser();
-  if (!user) return { ok: false, message: SESSION_EXPIRED };
-
-  const clean = typeof endpoint === "string" ? endpoint.trim() : "";
-  if (!clean || clean.length > 2048) return { ok: false, message: "Langganan tidak valid." };
-  if (pref !== "budget" && pref !== "recurring") return { ok: false, message: "Preferensi tidak valid." };
-
-  const patch = pref === "recurring" ? { recurring_enabled: enabled } : { budget_enabled: enabled };
-  const { data: updated, error } = await supabase
-    .from("push_subscriptions")
-    .update(patch)
-    .eq("user_id", user.id)
-    .eq("endpoint", clean)
-    .select("id")
-    .maybeSingle();
-  if (error) return { ok: false, message: mapDbError(error, "Gagal menyimpan preferensi notifikasi.") };
-  if (!updated) return { ok: false, message: "Langganan perangkat tidak ditemukan." };
-  return { ok: true };
-}
-
 /** Kirim notifikasi push uji ke semua perangkat milik pengguna yang berlangganan. */
 export async function sendTestPush(): Promise<PushState> {
   const { supabase, user } = await getCurrentUser();
@@ -148,7 +116,7 @@ export async function sendTestPush(): Promise<PushState> {
 
   const { data, error } = await supabase
     .from("push_subscriptions")
-    .select("id, user_id, endpoint, p256dh, auth, budget_enabled, recurring_enabled")
+    .select("id, user_id, endpoint, p256dh, auth")
     .eq("user_id", user.id);
   if (error) {
     if (isMissingMigrationObject(error)) return { ok: false, message: NEEDS_MIGRATION };

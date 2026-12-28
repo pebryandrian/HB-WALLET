@@ -6,16 +6,25 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { isNativeApp, NATIVE_PUSH_MESSAGE } from "@/lib/native/platform";
 import { usePushSettings } from "@/components/notifications/use-push-settings";
+import type { NotificationPrefs } from "@/lib/notifications/prefs";
 
 /**
  * Kartu "Notifikasi push" di Pengaturan: aktif/nonaktifkan langganan Web Push
- * untuk perangkat ini, atur jenis notifikasi yang dikirim, dan kirim tes.
+ * untuk perangkat ini dan kirim notifikasi tes. Jenis notifikasi yang dikirim
+ * mengikuti preferensi akun di kartu Notifikasi (bukan pilihan per perangkat),
+ * jadi tidak ada lagi toggle ganda yang bisa saling bertentangan.
  * Status dukungan browser dijelaskan apa adanya (butuh HTTPS + build produksi).
  */
-export function PushSettings() {
+export function PushSettings({ accountPrefs }: { accountPrefs: NotificationPrefs }) {
   const push = usePushSettings();
   const showToggle =
     push.status === "on" || push.status === "off" || push.status === "denied" || push.status === "loading";
+
+  const activeKinds = [
+    accountPrefs.budget ? "pengingat budget" : null,
+    accountPrefs.recurring ? "tagihan rutin" : null,
+    accountPrefs.daily ? "catat harian" : null,
+  ].filter((label): label is string => label !== null);
 
   return (
     <div className="mt-4 rounded-xl border-2 border-border bg-surface-2 p-4">
@@ -43,7 +52,7 @@ export function PushSettings() {
                         ? isNativeApp()
                           ? NATIVE_PUSH_MESSAGE
                           : "Browser ini belum mendukung notifikasi push."
-                        : "Terima peringatan budget dan pengingat tagihan langsung di perangkat."}
+                        : "Terima notifikasi langsung di perangkat ini saat aplikasi sedang ditutup."}
           </p>
         </div>
         {showToggle && push.status !== "denied" ? (
@@ -62,32 +71,13 @@ export function PushSettings() {
 
       {push.status === "on" ? (
         <>
-          <div className="mt-3 divide-y-2 divide-border border-t-2 border-border">
-            <label className="flex min-h-12 items-center justify-between gap-3 py-2.5">
-              <span>
-                <span className="block text-sm font-semibold text-fg">Peringatan budget</span>
-                <span className="mt-0.5 block text-xs text-muted">Pengingat saat pemakaian mencapai 80% dan 100%.</span>
-              </span>
-              <input
-                type="checkbox"
-                checked={push.prefs.budget}
-                onChange={(e) => void push.togglePref("budget", e.target.checked)}
-                className="size-5 accent-[var(--fg)]"
-              />
-            </label>
-            <label className="flex min-h-12 items-center justify-between gap-3 py-2.5">
-              <span>
-                <span className="block text-sm font-semibold text-fg">Tagihan rutin</span>
-                <span className="mt-0.5 block text-xs text-muted">Pengingat saat aturan berulang mendekati jatuh tempo.</span>
-              </span>
-              <input
-                type="checkbox"
-                checked={push.prefs.recurring}
-                onChange={(e) => void push.togglePref("recurring", e.target.checked)}
-                className="size-5 accent-[var(--fg)]"
-              />
-            </label>
-          </div>
+          <p className="mt-3 rounded-xl border-2 border-border bg-surface px-3 py-2 text-xs text-muted">
+            Jenis yang dikirim mengikuti pilihan di kartu Notifikasi (akun):{" "}
+            <span className="font-semibold text-fg">
+              {activeKinds.length > 0 ? activeKinds.join(", ") : "semua jenis sedang nonaktif"}
+            </span>
+            .
+          </p>
           <Button
             type="button"
             variant="ghost"

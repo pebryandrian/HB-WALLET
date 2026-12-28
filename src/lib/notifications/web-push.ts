@@ -38,8 +38,6 @@ export interface PushSubscriptionRecord {
 export interface PushSubscriptionRow extends PushSubscriptionRecord {
   id: string;
   user_id: string;
-  budget_enabled: boolean;
-  recurring_enabled: boolean;
   user_agent?: string | null;
   created_at?: string;
   last_used_at?: string | null;

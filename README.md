@@ -39,7 +39,7 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | **Utang & piutang** | Halaman `/utang`: catat utang/piutang, jatuh tempo, catatan, tandai lunas, ringkasan total |
 | **Berbagi budget (viewer + editor)** | Kode undangan sekali pakai di Pengaturan (role Hanya lihat / Bisa mengubah); pemilik bisa mengganti role anggota; `/budget` menampilkan "Budget bersama" dan editor bisa mengubah batas budget pemilik |
 | **Impor CSV** | Halaman `/impor`: file/paste CSV (format ekspor HB Wallet atau bank/e-wallet), petakan kolom, pratinjau baris + error/duplikat, impor batch idempoten, riwayat di `imports` |
-| **Notifikasi push (PWA)** | Web Push (RFC 8291 + VAPID) di Pengaturan: aktif/nonaktif per perangkat, preferensi budget/tagihan, tombol kirim tes; service worker menampilkan & membuka tautan notifikasi |
+| **Notifikasi push (PWA)** | Web Push (RFC 8291 + VAPID) di Pengaturan: aktif/nonaktif per perangkat, tombol kirim tes; jenis notifikasi mengikuti preferensi akun (kartu Notifikasi); service worker menampilkan & membuka tautan notifikasi |
 | **Pengingat & penjadwal harian** | Toggle akun **Pengingat budget** & **Pengingat catat harian** di Pengaturan (tersimpan di `profiles.meta.notifPrefs`, ikut semua perangkat); `GET /api/cron` (Vercel Cron 05:00 WIB via `vercel.json`) menjalankan transaksi berulang jatuh tempo + membuat notifikasi (budget 80%/100%, tagihan rutin, pengingat harian bila belum ada transaksi hari itu) lalu mengirim Web Push |
 | **Bungkus native (Capacitor)** | Proyek Android & iOS di `android/` + `ios/` (WebView memuat server Next.js produksi), deep link OAuth `app.hbwallet.mobile://auth/callback`, ikon native, tombol kembali Android |
 | **Layar peluncuran (app launch)** | Splash logo + indikator saat aplikasi dibuka (HTML server + animasi CSS, ±350 ms), lalu konten diungkap dengan **circular reveal** dari tengah logo; muat ulang cepat (<10 dtk) melewati splash (`src/components/launch/app-launch.tsx`, `src/lib/launch.ts`) |
@@ -58,7 +58,8 @@ Catatan migrasi:
   untuk menerapkannya dan halaman lain tetap berjalan normal.
 - Impor CSV memakai tabel `imports` yang sudah ada sejak 0001 (tidak butuh migrasi baru).
 - `supabase/migrations/0011_push_subscriptions.sql` menambah tabel `push_subscriptions`
-  (langganan Web Push per perangkat + preferensi budget/tagihan). Tanpa migrasi ini, kartu
+  (langganan Web Push per perangkat; kolom lama `budget_enabled`/`recurring_enabled` tidak
+  dipakai lagi karena jenis notifikasi kini mengikuti preferensi akun). Tanpa migrasi ini, kartu
   Notifikasi push menampilkan pesan untuk menerapkannya.
 - `supabase/migrations/0012_budget_sharing_editor.sql` menambah role `editor` untuk berbagi budget:
   kolom `budget_invites.role`, pemilik bisa mengganti role anggota (grant UPDATE kolom `role` +
@@ -129,7 +130,7 @@ Jalankan **berurutan** di Dashboard Supabase → **SQL Editor**:
 8. `supabase/migrations/0008_recurring_fields.sql` — salin deskripsi & catatan di penjalan berulang
 9. `supabase/migrations/0009_goal_saved_amount.sql` — kolom `saved_amount` untuk setoran tujuan tabungan
 10. `supabase/migrations/0010_budget_sharing.sql` — berbagi budget (viewer): `budget_invites` + RPC kode undangan & progres read-only
-11. `supabase/migrations/0011_push_subscriptions.sql` — langganan Web Push per perangkat (`push_subscriptions`) + preferensi budget/tagihan
+11. `supabase/migrations/0011_push_subscriptions.sql` — langganan Web Push per perangkat (`push_subscriptions`; kolom preferensi perangkat lama tetap ada tetapi tidak dipakai)
 12. `supabase/migrations/0012_budget_sharing_editor.sql` — role `editor` berbagi budget: role pada kode undangan, ganti role anggota, RPC `save_shared_budget` / `delete_shared_budget`
 
 Alternatif bila memakai Supabase CLI:
@@ -398,8 +399,10 @@ tidak bergantung pada zona waktu mesin.
 - **Preferensi akun** (`src/lib/notifications/prefs.ts`): toggle **Pengingat budget** dan
   **Pengingat catat harian** di Pengaturan disimpan ke `profiles.meta.notifPrefs` lewat server
   action `saveNotificationPrefs` (kunci `meta` lain seperti `themeChosen` dipertahankan).
-  `budget: false` menghentikan pembuatan peringatan budget; `daily: false` (default) berarti
-  pengingat harian tidak dibuat. Pengingat tagihan rutin tidak disaring preferensi akun.
+  `budget: false` menghentikan peringatan budget, `recurring: false` (default aktif) menghentikan
+  pengingat tagihan rutin, dan `daily: false` (default) berarti pengingat harian tidak dibuat.
+  Preferensi yang sama menyaring notifikasi in-app maupun push untuk semua perangkat, jadi tidak
+  ada lagi preferensi ganda per perangkat di `PushSettings`.
 - **Pengingat catat harian** (`buildDailyReminderNotifications`): hanya dibuat oleh penjadwal
   (`generateNotifications(..., { dailyReminder: true })`), satu per hari
   (`key: daily_reminder:<YYYY-MM-DD>`, href `/transaksi/baru`, label "Catat harian"), dan hanya
@@ -506,13 +509,17 @@ tidak bergantung pada zona waktu mesin.
 ### Notifikasi push (Web Push / PWA)
 
 - **Cara pakai**: Pengaturan → **Notifikasi push (perangkat ini)** → **Aktifkan** (minta izin
-  browser, daftar ke service worker `/sw.js`, simpan langganan ke server). Setelah aktif ada
-  sakelar jenis notifikasi per perangkat (**Peringatan budget**, **Tagihan rutin**) dan tombol
-  **Kirim notifikasi tes**. **Nonaktifkan** menghapus langganan di server dan unsubscribe browser.
+  browser, daftar ke service worker `/sw.js`, simpan langganan ke server), lalu gunakan tombol
+  **Kirim notifikasi tes**. Jenis notifikasi yang dikirim (pengingat budget, tagihan rutin, catat
+  harian) mengikuti preferensi akun di kartu **Notifikasi** — tidak ada sakelar per perangkat
+  terpisah yang bisa bertentangan. **Nonaktifkan** menghapus langganan di server dan unsubscribe
+  browser.
 - **Pengiriman**: setiap kali `generateNotifications` membuat notifikasi in-app baru (ambang
-  budget 80%/100% dan pengingat aturan berulang — dari transaksi, impor, halaman Notifikasi,
-  maupun tombol "Periksa lagi"), notifikasi yang benar-benar baru juga dikirim sebagai Web Push
-  ke semua perangkat pengguna yang berlangganan dan masih menginginkan jenisnya. Notifikasi yang
+  budget 80%/100%, pengingat aturan berulang, atau pengingat catat harian dari `/api/cron` —
+  dari transaksi, impor, halaman Notifikasi, maupun tombol "Periksa lagi"), notifikasi yang
+  benar-benar baru juga dikirim sebagai Web Push ke semua perangkat pengguna yang berlangganan.
+  Penyaringan jenis memakai preferensi akun `profiles.meta.notifPrefs` (kolom
+  `budget_enabled`/`recurring_enabled` lama di `push_subscriptions` diabaikan). Notifikasi yang
   sudah ada (key sama) tidak dikirim ulang. Pengiriman best-effort: gagal push tidak pernah
   menggagalkan penyimpanan transaksi/impor. Langganan yang mati (HTTP 404/410) dihapus otomatis.
 - **Implementasi tanpa dependency**: `src/lib/notifications/web-push.ts` memakai WebCrypto Node —
@@ -531,9 +538,10 @@ tidak bergantung pada zona waktu mesin.
 - **Batasan**: Web Push butuh HTTPS (atau localhost) dan service worker hanya didaftarkan di
   build produksi, jadi di `npm run dev` kartu menampilkan "Aktif setelah build produksi" — uji
   dengan `npm run build && npm start`. Tanpa kunci VAPID, kartu menampilkan "Belum dikonfigurasi".
-- **Integrasi**: komponen `src/components/notifications/push-settings.tsx` + hook
-  `use-push-settings.ts` dirender di `SettingsView`; aksi server di
-  `src/lib/notifications/push-actions.ts`; generator kunci `scripts/generate-vapid-keys.mjs`.
+- **Integrasi**: komponen `src/components/notifications/push-settings.tsx` (menerima
+  `accountPrefs` untuk ringkasan jenis aktif) + hook `use-push-settings.ts` dirender di
+  `SettingsView`; aksi server di `src/lib/notifications/push-actions.ts`; generator kunci
+  `scripts/generate-vapid-keys.mjs`.
 
 ---
 
@@ -552,7 +560,7 @@ tidak bergantung pada zona waktu mesin.
 11. ~~**Utang & piutang (`debts`)** — halaman `/utang`: catat, jatuh tempo, tandai lunas, ringkasan total~~ ✅ selesai
 12. ~~**Berbagi budget (`budget_members`)** — kode undangan sekali pakai + tampilan "Budget bersama" di `/budget` (viewer & editor)~~ ✅ selesai
 13. ~~**Impor CSV (`imports`)** — halaman `/impor`: unggah/tempel CSV, petakan kolom, pratinjau, impor idempoten, riwayat~~ ✅ selesai
-14. ~~**Notifikasi push (PWA)** — Web Push + VAPID tanpa dependency, preferensi per perangkat, kirim tes, klik notifikasi membuka aplikasi~~ ✅ selesai
+14. ~~**Notifikasi push (PWA)** — Web Push + VAPID tanpa dependency, preferensi jenis mengikuti akun (berlaku in-app + push di semua perangkat), kirim tes, klik notifikasi membuka aplikasi~~ ✅ selesai
 15. ~~**Role editor budget bersama** — kode undangan ber-role, ganti role anggota, editor ubah/hapus batas budget pemilik lewat RPC~~ ✅ selesai
 16. ~~**Bungkus native via Capacitor** — proyek Android & iOS (`android/`, `ios/`), deep link OAuth, ikon native, tombol kembali Android~~ ✅ selesai
 17. ~~**Kesiapan rilis store** — halaman publik `/privasi` & `/hapus-akun`, fitur hapus akun (Zona bahaya di Pengaturan), metadata privasi, signing Android (`android/keystore.properties.example`), panduan `docs/RILIS-PLAYSTORE-APPSTORE.md`~~ ✅ selesai
