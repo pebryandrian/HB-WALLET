@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { DebtsManager } from "@/components/debts/debts-manager";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDebts } from "@/lib/data/debts";
+import { getDebtsPageData } from "@/lib/data/debts";
 import { toISODate, todayOf } from "@/lib/finance/period";
 
 export const metadata = { title: "Utang & piutang" };
@@ -28,9 +28,16 @@ async function DebtsContent() {
   const { supabase, user } = await getCurrentUser();
   if (!user) redirect("/masuk");
 
-  const debts = await getDebts(supabase, user.id);
+  const data = await getDebtsPageData(supabase, user.id);
 
-  return <DebtsManager debts={debts} todayISO={toISODate(todayOf())} />;
+  return (
+    <DebtsManager
+      debts={data.debts}
+      wallets={data.wallets}
+      categories={data.categories}
+      todayISO={toISODate(todayOf())}
+    />
+  );
 }
 
 function DebtsSkeleton() {

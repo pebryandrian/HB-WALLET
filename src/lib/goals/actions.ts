@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 
 import { getCurrentUser } from "@/lib/auth/session";
 import { mapDbError } from "@/lib/errors";
+import { toISODate, todayOf } from "@/lib/finance/period";
+import { insertLedgerTransaction } from "@/lib/transactions/ledger";
 import { fieldErrors, goalDepositSchema, goalSchema, uuidSchema } from "@/lib/validation";
 
 export type GoalState =
@@ -15,6 +17,11 @@ const NOT_FOUND = "Tujuan tabungan tidak ditemukan.";
 function revalidateGoalPages() {
   revalidatePath("/tujuan");
   revalidatePath("/dashboard");
+  revalidatePath("/transaksi");
+  revalidatePath("/dompet");
+  revalidatePath("/budget");
+  revalidatePath("/laporan");
+  revalidatePath("/notifikasi");
 }
 
 type SB = Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>;
@@ -122,8 +129,17 @@ export async function updateGoal(_prev: GoalState, formData: FormData): Promise<
 /**
  * Tambah (atau kurangi, dengan nominal negatif) jumlah yang sudah terkumpul.
  * Nilai tidak pernah turun di bawah 0; tidak pernah melebihi target.
+ *
+ * Bila tujuan ditautkan ke dompet dan `sourceWalletId` diisi, perubahan yang
+ * benar-benar terjadi (setelah dijepit target) otomatis dicatat sebagai
+ * transfer: dompet sumber → dompet tujuan saat menambah, dan sebaliknya saat
+ * mengurangi. Total saldo tidak berubah, hanya pindah dompet.
  */
-export async function depositGoal(rawId: string, rawAmount: number): Promise<GoalState> {
+export async function depositGoal(
+  rawId: string,
+  rawAmount: number,
+  options: { sourceWalletId?: string | null } = {},
+): Promise<GoalState> {
   const idParsed = uuidSchema.safeParse(rawId);
   if (!idParsed.success) return { message: NOT_FOUND };
   const parsed = goalDepositSchema.safeParse({ amount: Math.abs(Math.trunc(rawAmount)) });
@@ -134,16 +150,60 @@ export async function depositGoal(rawId: string, rawAmount: number): Promise<Goa
 
   const { data: current, error: readError } = await supabase
     .from("goals")
-    .select("id, target_amount, saved_amount")
+    .select("id, name, target_amount, saved_amount, wallet_id")
     .eq("id", idParsed.data)
     .eq("user_id", user.id)
     .maybeSingle();
   if (readError) return { message: mapDbError(readError, "Gagal membaca tujuan tabungan.") };
   if (!current) return { message: NOT_FOUND };
 
+  const goalWalletId = (current.wallet_id as string | null) ?? null;
+  const sourceWalletId = options.sourceWalletId ?? null;
+  if (sourceWalletId && !goalWalletId) {
+    return { message: "Tautkan tujuan ke dompet dulu supaya setoran bisa dicatat sebagai transfer." };
+  }
+
+  let sourceWalletName: string | null = null;
+  if (sourceWalletId && goalWalletId) {
+    if (sourceWalletId === goalWalletId) {
+      return { message: "Dompet sumber harus berbeda dari dompet tujuan." };
+    }
+    const { data: sourceWallet, error: walletError } = await supabase
+      .from("wallets")
+      .select("id, name, archived")
+      .eq("id", sourceWalletId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (walletError) return { message: mapDbError(walletError, "Gagal memeriksa dompet sumber.") };
+    if (!sourceWallet) return { message: "Dompet sumber tidak ditemukan." };
+    if (sourceWallet.archived) return { message: "Dompet sumber sudah diarsipkan. Pilih dompet lain." };
+    sourceWalletName = sourceWallet.name as string;
+  }
+
   const saved = Number(current.saved_amount ?? 0);
   const delta = rawAmount < 0 ? -parsed.data.amount : parsed.data.amount;
   const nextSaved = Math.max(0, Math.min(Number(current.target_amount), saved + delta));
+  const applied = nextSaved - saved;
+
+  const goalName = (current.name as string | null) ?? "Tujuan";
+  let transactionId: string | null = null;
+  if (applied !== 0 && sourceWalletId && goalWalletId) {
+    const adding = applied > 0;
+    const { id, error: txError } = await insertLedgerTransaction(supabase, {
+      userId: user.id,
+      type: "transfer",
+      walletId: adding ? sourceWalletId : goalWalletId,
+      toWalletId: adding ? goalWalletId : sourceWalletId,
+      categoryId: null,
+      amount: Math.abs(applied),
+      description: `${adding ? "Setoran" : "Kurangi setoran"} tujuan: ${goalName}`,
+      date: toISODate(todayOf()),
+    });
+    if (txError) {
+      return { message: mapDbError(txError, "Gagal mencatat transfer setoran. Coba lagi sebentar lagi.") };
+    }
+    transactionId = id;
+  }
 
   const { data: updated, error } = await supabase
     .from("goals")
@@ -153,15 +213,37 @@ export async function depositGoal(rawId: string, rawAmount: number): Promise<Goa
     .select("id")
     .maybeSingle();
 
-  if (error) {
-    if (isMissingSavedColumn(error)) {
+  if (error || !updated) {
+    // Jangan tinggalkan transfer tanpa perubahan tujuan.
+    if (transactionId) {
+      await supabase.from("transactions").delete().eq("id", transactionId).eq("user_id", user.id);
+    }
+    if (error && isMissingSavedColumn(error)) {
       return { message: "Fitur setoran belum aktif. Terapkan migrasi 0009 di Supabase terlebih dahulu." };
     }
-    return { message: mapDbError(error, "Gagal menyimpan setoran.") };
+    if (error) return { message: mapDbError(error, "Gagal menyimpan setoran.") };
+    return { message: NOT_FOUND };
   }
-  if (!updated) return { message: NOT_FOUND };
 
   revalidateGoalPages();
+  if (delta !== 0 && applied === 0) {
+    return {
+      ok: true,
+      message:
+        delta > 0 && nextSaved >= Number(current.target_amount)
+          ? "Target tujuan sudah tercapai."
+          : "Setoran sudah di batas 0.",
+    };
+  }
+  if (transactionId && sourceWalletName) {
+    return {
+      ok: true,
+      message:
+        applied > 0
+          ? `Setoran ditambahkan dan dicatat sebagai transfer dari ${sourceWalletName}.`
+          : `Setoran dikurangi dan dicatat sebagai transfer balik ke ${sourceWalletName}.`,
+    };
+  }
   return { ok: true, message: delta > 0 ? "Setoran ditambahkan." : "Setoran dikurangi." };
 }
 

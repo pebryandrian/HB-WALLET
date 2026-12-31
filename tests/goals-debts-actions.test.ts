@@ -8,6 +8,11 @@ const WALLET_ID = "22222222-2222-4222-8222-222222222222";
 const WALLET_FOREIGN = "33333333-3333-4333-8333-333333333333";
 const DEBT_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const DEBT_FOREIGN = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const RECEIVABLE_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+const WALLET_SOURCE = "44444444-4444-4444-8444-444444444444";
+const EXPENSE_CAT = "55555555-5555-4555-8555-555555555555";
+const INCOME_CAT = "66666666-6666-4666-8666-666666666666";
+const FOREIGN_CAT = "77777777-7777-4777-8777-777777777777";
 
 const state = vi.hoisted(() => ({ current: null as null | { userId: string | null; supabase: unknown } }));
 
@@ -27,16 +32,23 @@ import {
   setGoalArchived,
   updateGoal,
 } from "@/lib/goals/actions";
-import { createDebt, deleteDebt, setDebtSettled, updateDebt } from "@/lib/debts/actions";
+import { createDebt, deleteDebt, setDebtSettled, settleDebt, updateDebt } from "@/lib/debts/actions";
 import { getGoalsPageData } from "@/lib/data/goals";
-import { getDebts } from "@/lib/data/debts";
+import { getDebts, getDebtsPageData } from "@/lib/data/debts";
 
 function baseTables(): Record<string, Row[]> {
   return {
     wallets: [
       { id: WALLET_ID, user_id: USER_ID, name: "BCA", archived: false },
+      { id: WALLET_SOURCE, user_id: USER_ID, name: "Tunai", archived: false },
       { id: WALLET_FOREIGN, user_id: OTHER_USER, name: "Lain", archived: false },
     ],
+    categories: [
+      { id: EXPENSE_CAT, user_id: USER_ID, name: "Pelunasan utang", type: "expense", archived: false },
+      { id: INCOME_CAT, user_id: USER_ID, name: "Terima piutang", type: "income", archived: false },
+      { id: FOREIGN_CAT, user_id: OTHER_USER, name: "Rahasia", type: "expense", archived: false },
+    ],
+    transactions: [],
     goals: [
       {
         id: GOAL_ID,
@@ -94,8 +106,11 @@ function form(entries: Record<string, string>): FormData {
   return fd;
 }
 
-function setup(tables: Record<string, Row[]> = baseTables()) {
-  const fake = createFakeSupabase(tables);
+function setup(
+  tables: Record<string, Row[]> = baseTables(),
+  options: Parameters<typeof createFakeSupabase>[1] = {},
+) {
+  const fake = createFakeSupabase(tables, options);
   state.current = { userId: USER_ID, supabase: fake.supabase };
   return fake;
 }
@@ -203,6 +218,77 @@ describe("goal actions", () => {
     expect((await createGoal(undefined, validGoal()))?.message).toMatch(/sesi habis/i);
     expect((await depositGoal(GOAL_ID, 1000))?.message).toMatch(/sesi habis/i);
   });
+
+  it("records a transfer when depositing into a wallet-linked goal from a source wallet", async () => {
+    const fake = setup();
+    const res = await depositGoal(GOAL_ID, 500_000, { sourceWalletId: WALLET_SOURCE });
+    expect(res?.ok).toBe(true);
+    expect(res?.message).toMatch(/transfer dari Tunai/);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_ID)?.saved_amount).toBe(1_500_000);
+    expect(fake.tables.transactions).toHaveLength(1);
+    expect(fake.tables.transactions[0]).toMatchObject({
+      user_id: USER_ID,
+      type: "transfer",
+      wallet_id: WALLET_SOURCE,
+      to_wallet_id: WALLET_ID,
+      category_id: null,
+      amount: 500_000,
+      description: "Setoran tujuan: Dana darurat",
+    });
+    expect(fake.tables.transactions[0].date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("clamps to the target and records a reverse transfer when reducing", async () => {
+    const fake = setup();
+    // Sisa target 4jt; setoran 9jt hanya menambah 4jt dan transfer mengikuti nilai yang benar-benar masuk.
+    const res = await depositGoal(GOAL_ID, 9_000_000, { sourceWalletId: WALLET_SOURCE });
+    expect(res?.ok).toBe(true);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_ID)?.saved_amount).toBe(5_000_000);
+    expect(fake.tables.transactions.at(-1)).toMatchObject({
+      amount: 4_000_000,
+      wallet_id: WALLET_SOURCE,
+      to_wallet_id: WALLET_ID,
+    });
+
+    const reduced = await depositGoal(GOAL_ID, -250_000, { sourceWalletId: WALLET_SOURCE });
+    expect(reduced?.ok).toBe(true);
+    expect(reduced?.message).toMatch(/transfer balik ke Tunai/);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_ID)?.saved_amount).toBe(4_750_000);
+    expect(fake.tables.transactions.at(-1)).toMatchObject({
+      amount: 250_000,
+      wallet_id: WALLET_ID,
+      to_wallet_id: WALLET_SOURCE,
+      description: "Kurangi setoran tujuan: Dana darurat",
+    });
+  });
+
+  it("keeps the progress-only behavior without a source wallet and rejects invalid sources", async () => {
+    const fake = setup();
+    const plain = await depositGoal(GOAL_ID, 200_000);
+    expect(plain?.ok).toBe(true);
+    expect(fake.tables.transactions).toHaveLength(0);
+
+    expect((await depositGoal(GOAL_ID, 100_000, { sourceWalletId: WALLET_ID }))?.message).toMatch(/berbeda/i);
+    expect((await depositGoal(GOAL_ID, 100_000, { sourceWalletId: WALLET_FOREIGN }))?.message).toMatch(/tidak ditemukan/i);
+    expect(fake.tables.transactions).toHaveLength(0);
+
+    // Tanpa dompet tertaut, transfer ditolak dan progres tidak berubah.
+    fake.tables.goals.find((g) => g.id === GOAL_ID)!.wallet_id = null;
+    const unlinked = await depositGoal(GOAL_ID, 100_000, { sourceWalletId: WALLET_SOURCE });
+    expect(unlinked?.message).toMatch(/tautkan tujuan/i);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_ID)?.saved_amount).toBe(1_200_000);
+    expect(fake.tables.transactions).toHaveLength(0);
+  });
+
+  it("stores the deposit description in note when migration 0006 is not applied", async () => {
+    const fake = setup(baseTables(), { missingDescriptionColumn: true });
+    const res = await depositGoal(GOAL_ID, 500_000, { sourceWalletId: WALLET_SOURCE });
+    expect(res?.ok).toBe(true);
+    expect(fake.tables.transactions.at(-1)).toMatchObject({
+      note: "Setoran tujuan: Dana darurat",
+    });
+    expect(fake.tables.transactions.at(-1)).not.toHaveProperty("description");
+  });
 });
 
 describe("debt actions", () => {
@@ -279,6 +365,82 @@ describe("debt actions", () => {
     state.current = { userId: null, supabase: fake.supabase };
     expect((await createDebt(undefined, validDebt()))?.message).toMatch(/sesi habis/i);
     expect((await setDebtSettled(DEBT_ID, true))?.message).toMatch(/sesi habis/i);
+    expect((await settleDebt(DEBT_ID, { walletId: WALLET_SOURCE, categoryId: EXPENSE_CAT }))?.message).toMatch(/sesi habis/i);
+  });
+
+  it("settleDebt marks a debt paid and records an expense from the chosen wallet", async () => {
+    const fake = setup();
+    const res = await settleDebt(DEBT_ID, { walletId: WALLET_SOURCE, categoryId: EXPENSE_CAT });
+    expect(res?.ok).toBe(true);
+    expect(res?.message).toMatch(/pengeluaran dicatat dari Tunai/);
+    expect(fake.tables.debts.find((d) => d.id === DEBT_ID)?.settled_at).toEqual(expect.any(String));
+    expect(fake.tables.transactions).toHaveLength(1);
+    expect(fake.tables.transactions[0]).toMatchObject({
+      user_id: USER_ID,
+      type: "expense",
+      wallet_id: WALLET_SOURCE,
+      category_id: EXPENSE_CAT,
+      amount: 100_000,
+      description: "Pelunasan utang: Budi",
+    });
+  });
+
+  it("settleDebt records income for a receivable and can settle without a transaction", async () => {
+    const tables = baseTables();
+    tables.debts.push({
+      id: RECEIVABLE_ID,
+      user_id: USER_ID,
+      kind: "receivable",
+      counterparty: "Ani",
+      amount: 250_000,
+      due_date: null,
+      settled_at: null,
+      note: null,
+      created_at: "2026-12-02T00:00:00.000Z",
+    });
+    const fake = setup(tables);
+    const res = await settleDebt(RECEIVABLE_ID, { walletId: WALLET_ID, categoryId: INCOME_CAT });
+    expect(res?.ok).toBe(true);
+    expect(res?.message).toMatch(/pemasukan dicatat ke BCA/);
+    expect(fake.tables.transactions.at(-1)).toMatchObject({
+      type: "income",
+      wallet_id: WALLET_ID,
+      category_id: INCOME_CAT,
+      amount: 250_000,
+      description: "Terima piutang: Ani",
+    });
+
+    const plain = await settleDebt(DEBT_ID);
+    expect(plain?.ok).toBe(true);
+    expect(fake.tables.debts.find((d) => d.id === DEBT_ID)?.settled_at).toEqual(expect.any(String));
+    expect(fake.tables.transactions).toHaveLength(1);
+  });
+
+  it("settleDebt rejects partial options, mismatched categories, and foreign references", async () => {
+    const fake = setup();
+    expect((await settleDebt(DEBT_ID, { walletId: WALLET_SOURCE }))?.message).toMatch(/tanpa catat transaksi/i);
+    expect((await settleDebt(DEBT_ID, { categoryId: EXPENSE_CAT }))?.message).toMatch(/tanpa catat transaksi/i);
+    expect((await settleDebt(DEBT_ID, { walletId: WALLET_SOURCE, categoryId: INCOME_CAT }))?.message).toMatch(
+      /kategori pengeluaran/i,
+    );
+    expect((await settleDebt(DEBT_ID, { walletId: WALLET_FOREIGN, categoryId: EXPENSE_CAT }))?.message).toMatch(
+      /dompet tidak ditemukan/i,
+    );
+    expect((await settleDebt(DEBT_ID, { walletId: WALLET_SOURCE, categoryId: FOREIGN_CAT }))?.message).toMatch(
+      /kategori tidak ditemukan/i,
+    );
+    expect(fake.tables.debts.find((d) => d.id === DEBT_ID)?.settled_at).toBeNull();
+    expect(fake.tables.transactions).toHaveLength(0);
+  });
+
+  it("settleDebt is idempotent for already-settled debts and ignores foreign rows", async () => {
+    const fake = setup();
+    expect((await settleDebt(DEBT_ID, { walletId: WALLET_SOURCE, categoryId: EXPENSE_CAT }))?.ok).toBe(true);
+    const again = await settleDebt(DEBT_ID, { walletId: WALLET_SOURCE, categoryId: EXPENSE_CAT });
+    expect(again?.message).toMatch(/sudah lunas/i);
+    expect(fake.tables.transactions).toHaveLength(1);
+    expect((await settleDebt(DEBT_FOREIGN))?.message).toMatch(/tidak ditemukan/i);
+    expect(fake.tables.debts.find((d) => d.id === DEBT_FOREIGN)?.settled_at).toBeNull();
   });
 });
 
@@ -287,7 +449,7 @@ describe("goals & debts loaders", () => {
     const fake = setup();
     const data = await getGoalsPageData(fake.supabase as never, USER_ID);
     expect(data.goals.map((g) => g.id)).toEqual([GOAL_ID]);
-    expect(data.wallets.map((w) => w.id)).toEqual([WALLET_ID]);
+    expect(data.wallets.map((w) => w.id)).toEqual([WALLET_ID, WALLET_SOURCE]);
     expect(data.goals[0].saved_amount).toBe(1_000_000);
   });
 
@@ -338,5 +500,13 @@ describe("goals & debts loaders", () => {
     const fake = setup(tables);
     const debts = await getDebts(fake.supabase as never, USER_ID);
     expect(debts.map((d) => d.id)).toEqual([DEBT_ID, "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"]);
+  });
+
+  it("returns debts with the caller's wallets and categories for the settlement form", async () => {
+    const fake = setup();
+    const data = await getDebtsPageData(fake.supabase as never, USER_ID);
+    expect(data.debts.map((d) => d.id)).toEqual([DEBT_ID]);
+    expect(data.wallets.map((w) => w.id)).toEqual([WALLET_ID, WALLET_SOURCE]);
+    expect(data.categories.map((c) => c.id)).toEqual([EXPENSE_CAT, INCOME_CAT]);
   });
 });

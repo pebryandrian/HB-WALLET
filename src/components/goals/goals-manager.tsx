@@ -6,7 +6,7 @@ import { Archive, CalendarClock, Pencil, Plus, RotateCcw, Target, Trash2, Wallet
 import { Button } from "@/components/ui/button";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
 import { DatePicker } from "@/components/ui/date-picker";
-import { Field, Input } from "@/components/ui/field";
+import { Field, Input, Select } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { OptionPicker } from "@/components/ui/option-picker";
 import { enterDelay } from "@/components/motion/reveal";
@@ -182,16 +182,32 @@ function CreateGoal({ wallets, todayISO }: { wallets: WalletOption[]; todayISO: 
   );
 }
 
-function DepositForm({ goal, onDone }: { goal: GoalRow; onDone: () => void }) {
+function DepositForm({
+  goal,
+  wallets,
+  onDone,
+}: {
+  goal: GoalRow;
+  wallets: WalletOption[];
+  onDone: () => void;
+}) {
   const [amount, setAmount] = useState(0);
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const extra = Math.max(0, goal.saved_amount - goal.target_amount);
 
+  const goalWallet = goal.wallet_id ? wallets.find((w) => w.id === goal.wallet_id) : null;
+  const sourceWallets = goal.wallet_id
+    ? wallets.filter((w) => !w.archived && w.id !== goal.wallet_id)
+    : [];
+  const [sourceWalletId, setSourceWalletId] = useState(sourceWallets[0]?.id ?? "");
+
   function run(add: boolean) {
     startTransition(async () => {
       try {
-        const res = await depositGoal(goal.id, add ? amount : -amount);
+        const res = await depositGoal(goal.id, add ? amount : -amount, {
+          sourceWalletId: goalWallet && sourceWalletId ? sourceWalletId : null,
+        });
         if (res?.message) setMessage({ ok: Boolean(res.ok), text: res.message });
         if (res?.ok) onDone();
       } catch {
@@ -214,6 +230,38 @@ function DepositForm({ goal, onDone }: { goal: GoalRow; onDone: () => void }) {
       <div className="mt-3">
         <MoneyInput name="deposit_amount" defaultValue={0} placeholder="500.000" onChange={setAmount} />
       </div>
+
+      {goalWallet && sourceWallets.length > 0 ? (
+        <div className="mt-3">
+          <Field
+            label="Ambil dari dompet"
+            htmlFor={`goal-deposit-source-${goal.id}`}
+            hint={`Setoran dicatat sebagai transfer ke ${goalWallet.name}. Pilih "Tanpa catat transfer" bila hanya ingin menambah progres.`}
+          >
+            <Select
+              id={`goal-deposit-source-${goal.id}`}
+              value={sourceWalletId}
+              onChange={(event) => setSourceWalletId(event.target.value)}
+            >
+              <option value="">Tanpa catat transfer</option>
+              {sourceWallets.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      ) : goalWallet ? (
+        <p className="mt-2 text-[11px] font-medium text-muted">
+          Butuh dompet aktif lain sebagai sumber dana supaya setoran bisa dicatat sebagai transfer.
+        </p>
+      ) : (
+        <p className="mt-2 text-[11px] font-medium text-muted">
+          Tautkan tujuan ini ke dompet lewat Ubah supaya setoran otomatis tercatat sebagai transfer.
+        </p>
+      )}
+
       {message ? (
         <p
           className={cn(
@@ -386,7 +434,9 @@ function GoalCard({
         </p>
       ) : null}
 
-      {depositing ? <DepositForm goal={goal} onDone={() => setDepositing(false)} /> : null}
+      {depositing ? (
+        <DepositForm goal={goal} wallets={wallets} onDone={() => setDepositing(false)} />
+      ) : null}
 
       {editing ? (
         <form action={action} className="mt-4 flex flex-col gap-4 border-t-2 border-border pt-4">

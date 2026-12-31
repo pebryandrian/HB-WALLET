@@ -14,6 +14,21 @@ export type DebtRow = {
   created_at: string;
 };
 
+export type DebtWalletOption = { id: string; name: string; archived: boolean };
+
+export type DebtCategoryOption = {
+  id: string;
+  name: string;
+  type: "expense" | "income";
+  archived: boolean;
+};
+
+export interface DebtsPageData {
+  debts: DebtRow[];
+  wallets: DebtWalletOption[];
+  categories: DebtCategoryOption[];
+}
+
 /** Semua catatan utang/piutang milik pengguna: belum lunas dulu, lalu terbaru. */
 export async function getDebts(supabase: SB, userId: string): Promise<DebtRow[]> {
   const { data, error } = await supabase
@@ -40,4 +55,33 @@ export async function getDebts(supabase: SB, userId: string): Promise<DebtRow[]>
     if (aOpen !== bOpen) return aOpen - bOpen;
     return b.created_at.localeCompare(a.created_at);
   });
+}
+
+/**
+ * Data halaman `/utang`: daftar utang/piutang + dompet & kategori untuk
+ * mencatat transaksi pelunasan otomatis saat ditandai lunas.
+ */
+export async function getDebtsPageData(supabase: SB, userId: string): Promise<DebtsPageData> {
+  const [debts, { data: walletRows, error: walletError }, { data: categoryRows, error: categoryError }] =
+    await Promise.all([
+      getDebts(supabase, userId),
+      supabase
+        .from("wallets")
+        .select("id, name, archived")
+        .eq("user_id", userId)
+        .order("created_at"),
+      supabase
+        .from("categories")
+        .select("id, name, type, archived")
+        .eq("user_id", userId)
+        .order("sort_order"),
+    ]);
+  assertNoDbError(walletError, "debt wallets");
+  assertNoDbError(categoryError, "debt categories");
+
+  return {
+    debts,
+    wallets: (walletRows ?? []) as DebtWalletOption[],
+    categories: (categoryRows ?? []) as DebtCategoryOption[],
+  };
 }

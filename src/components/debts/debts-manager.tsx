@@ -15,7 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
 import { DatePicker } from "@/components/ui/date-picker";
-import { Field, Input, Textarea } from "@/components/ui/field";
+import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs";
 import { enterDelay } from "@/components/motion/reveal";
@@ -27,21 +27,14 @@ import {
   createDebt,
   deleteDebt,
   setDebtSettled,
+  settleDebt,
   updateDebt,
   type DebtState,
 } from "@/lib/debts/actions";
+import type { DebtCategoryOption, DebtRow, DebtWalletOption } from "@/lib/data/debts";
 import type { DebtKind } from "@/types/db";
 
-export type DebtRow = {
-  id: string;
-  kind: DebtKind;
-  counterparty: string;
-  amount: number;
-  due_date: string | null;
-  settled_at: string | null;
-  note: string | null;
-  created_at: string;
-};
+export type { DebtRow };
 
 const KIND_OPTIONS: readonly SlidingTabOption<DebtKind>[] = [
   { value: "debt", label: "Saya berutang" },
@@ -166,8 +159,156 @@ function CreateDebt({ todayISO }: { todayISO: string }) {
   );
 }
 
-function DebtCard({ debt, todayISO }: { debt: DebtRow; todayISO: string }) {
+/** Pilih kategori bawaan yang paling cocok untuk pelunasan/piutang. */
+function defaultSettleCategoryId(debt: DebtRow, categories: DebtCategoryOption[]): string {
+  const type = debt.kind === "debt" ? "expense" : "income";
+  const options = categories.filter((c) => c.type === type && !c.archived);
+  if (options.length === 0) return "";
+  const pattern = debt.kind === "debt" ? /utang|pinjam|bayar|pelunasan/i : /piutang|terima|tagih/i;
+  return (options.find((c) => pattern.test(c.name)) ?? options[0]).id;
+}
+
+/**
+ * Panel pelunasan: tandai lunas sekaligus (opsional) catat transaksi
+ * pengeluaran (utang) / pemasukan (piutang) dari dompet yang dipilih.
+ */
+function SettleForm({
+  debt,
+  wallets,
+  categories,
+  onDone,
+  onCancel,
+}: {
+  debt: DebtRow;
+  wallets: DebtWalletOption[];
+  categories: DebtCategoryOption[];
+  onDone: (message: string) => void;
+  onCancel: () => void;
+}) {
+  const isDebt = debt.kind === "debt";
+  const activeWallets = wallets.filter((w) => !w.archived);
+  const categoryOptions = categories.filter(
+    (c) => c.type === (isDebt ? "expense" : "income") && !c.archived,
+  );
+  const [walletId, setWalletId] = useState(activeWallets[0]?.id ?? "");
+  const [categoryId, setCategoryId] = useState(() => defaultSettleCategoryId(debt, categories));
+  const [pending, startTransition] = useTransition();
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  function submit() {
+    startTransition(async () => {
+      try {
+        const res = await settleDebt(debt.id, {
+          walletId: walletId || null,
+          categoryId: walletId ? categoryId || null : null,
+        });
+        if (res?.ok) {
+          onDone(res.message ?? "Ditandai lunas.");
+          return;
+        }
+        setMessage({ ok: false, text: res?.message ?? "Gagal menandai lunas. Coba lagi." });
+      } catch {
+        setMessage({ ok: false, text: "Gagal memproses pelunasan. Periksa koneksi lalu coba lagi." });
+      }
+    });
+  }
+
+  return (
+    <div className="mt-4 rounded-xl border-2 border-border bg-surface-2 p-4">
+      <p className="text-xs font-bold tracking-wide text-muted uppercase">
+        {isDebt ? "Bayar utang & tandai lunas" : "Terima piutang & tandai lunas"}
+      </p>
+      <p className="mt-1 text-xs text-muted">
+        Nominal {formatRupiah(debt.amount)}. Transaksi dicatat hari ini dan masuk riwayat.
+      </p>
+
+      {activeWallets.length > 0 ? (
+        <div className="mt-3 flex flex-col gap-3">
+          <Field label={isDebt ? "Bayar dari dompet" : "Terima di dompet"} htmlFor={`settle-wallet-${debt.id}`}>
+            <Select
+              id={`settle-wallet-${debt.id}`}
+              value={walletId}
+              onChange={(event) => setWalletId(event.target.value)}
+            >
+              <option value="">Tanpa catat transaksi</option>
+              {activeWallets.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          {walletId ? (
+            <Field
+              label={isDebt ? "Kategori pengeluaran" : "Kategori pemasukan"}
+              htmlFor={`settle-category-${debt.id}`}
+              hint={
+                categoryOptions.length === 0
+                  ? "Belum ada kategori. Buat dulu di halaman Kategori atau pilih \"Tanpa catat transaksi\"."
+                  : undefined
+              }
+            >
+              <Select
+                id={`settle-category-${debt.id}`}
+                value={categoryId}
+                onChange={(event) => setCategoryId(event.target.value)}
+              >
+                <option value="">Pilih kategori</option>
+                {categoryOptions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          ) : null}
+        </div>
+      ) : (
+        <p className="mt-2 text-[11px] font-medium text-muted">
+          Belum ada dompet aktif. Kamu tetap bisa menandai lunas tanpa mencatat transaksi.
+        </p>
+      )}
+
+      {message ? (
+        <p
+          className="mt-3 rounded-xl border-2 border-border bg-block-red px-3 py-2 text-xs font-semibold text-block-danger shadow-nb-xs"
+          role="alert"
+        >
+          {message.text}
+        </p>
+      ) : null}
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button
+          type="button"
+          loading={pending}
+          onClick={submit}
+          leading={<CheckCircle2 aria-hidden className="size-4" />}
+        >
+          {walletId ? "Tandai lunas & catat" : "Tandai lunas"}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel} className="min-h-11 px-3 text-sm">
+          Batal
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function DebtCard({
+  debt,
+  todayISO,
+  wallets,
+  categories,
+}: {
+  debt: DebtRow;
+  todayISO: string;
+  wallets: DebtWalletOption[];
+  categories: DebtCategoryOption[];
+}) {
   const [editing, setEditing] = useState(false);
+  const [settling, setSettling] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const [state, action, saving] = useActionState(updateDebt, undefined);
@@ -242,15 +383,27 @@ function DebtCard({ debt, todayISO }: { debt: DebtRow; todayISO: string }) {
       </div>
 
       <div className="mt-3 flex flex-wrap gap-1.5">
-        <Button
-          variant="ghost"
-          disabled={pending}
-          onClick={() => run(() => setDebtSettled(debt.id, !settled))}
-          leading={<CheckCircle2 className="size-3.5" />}
-          className="min-h-10 px-2.5 text-xs text-fg"
-        >
-          {settled ? "Tandai belum lunas" : "Tandai lunas"}
-        </Button>
+        {settled ? (
+          <Button
+            variant="ghost"
+            disabled={pending}
+            onClick={() => run(() => setDebtSettled(debt.id, false))}
+            leading={<CheckCircle2 className="size-3.5" />}
+            className="min-h-10 px-2.5 text-xs text-fg"
+          >
+            Tandai belum lunas
+          </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            disabled={pending}
+            onClick={() => setSettling((v) => !v)}
+            leading={<CheckCircle2 className="size-3.5" />}
+            className="min-h-10 px-2.5 text-xs text-fg"
+          >
+            {settling ? "Tutup pelunasan" : "Tandai lunas"}
+          </Button>
+        )}
         <Button
           variant="ghost"
           onClick={() => setEditing((v) => !v)}
@@ -282,6 +435,19 @@ function DebtCard({ debt, todayISO }: { debt: DebtRow; todayISO: string }) {
         </p>
       ) : null}
 
+      {settling && !settled ? (
+        <SettleForm
+          debt={debt}
+          wallets={wallets}
+          categories={categories}
+          onCancel={() => setSettling(false)}
+          onDone={(text) => {
+            setSettling(false);
+            setMessage({ ok: true, text });
+          }}
+        />
+      ) : null}
+
       {editing ? (
         <form action={action} className="mt-4 flex flex-col gap-4 border-t-2 border-border pt-4">
           <DebtFields debt={debt} todayISO={todayISO} />
@@ -295,7 +461,17 @@ function DebtCard({ debt, todayISO }: { debt: DebtRow; todayISO: string }) {
   );
 }
 
-export function DebtsManager({ debts, todayISO }: { debts: DebtRow[]; todayISO: string }) {
+export function DebtsManager({
+  debts,
+  todayISO,
+  wallets,
+  categories,
+}: {
+  debts: DebtRow[];
+  todayISO: string;
+  wallets: DebtWalletOption[];
+  categories: DebtCategoryOption[];
+}) {
   const summary = summarizeDebts(debts);
   const open = debts.filter((d) => !d.settled_at);
   const settled = debts.filter((d) => d.settled_at);
@@ -349,7 +525,7 @@ export function DebtsManager({ debts, todayISO }: { debts: DebtRow[]; todayISO: 
       {open.length > 0 ? (
         <ul className="hb-stagger space-y-4" style={enterDelay(100)}>
           {open.map((d) => (
-            <DebtCard key={d.id} debt={d} todayISO={todayISO} />
+            <DebtCard key={d.id} debt={d} todayISO={todayISO} wallets={wallets} categories={categories} />
           ))}
         </ul>
       ) : debts.length === 0 ? (
@@ -365,7 +541,7 @@ export function DebtsManager({ debts, todayISO }: { debts: DebtRow[]; todayISO: 
           </summary>
           <ul className="mt-4 space-y-4">
             {settled.map((d) => (
-              <DebtCard key={d.id} debt={d} todayISO={todayISO} />
+              <DebtCard key={d.id} debt={d} todayISO={todayISO} wallets={wallets} categories={categories} />
             ))}
           </ul>
         </details>
