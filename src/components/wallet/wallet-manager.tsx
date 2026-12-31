@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { Archive, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Archive, Pencil, Plus, RotateCcw, Trash2, Wifi } from "lucide-react";
 
 import { Money } from "@/components/privacy/privacy-provider";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion/reveal";
@@ -17,7 +17,12 @@ import {
   updateWallet,
   type WalletState,
 } from "@/lib/wallets/actions";
-import { WALLET_TYPE_LABEL, isLiability, walletTypeIcon } from "@/lib/wallets/types";
+import {
+  WALLET_CARD_GRADIENT,
+  WALLET_TYPE_LABEL,
+  isLiability,
+  walletTypeIcon,
+} from "@/lib/wallets/types";
 import type { WalletType } from "@/types/db";
 import { cn } from "@/lib/cn";
 import { renderIcon } from "@/lib/icons";
@@ -115,6 +120,8 @@ function WalletCard({ wallet, index }: { wallet: WalletRow; index?: number }) {
   const [state, action, saving] = useActionState(updateWallet, undefined);
 
   const liability = isLiability(wallet.type);
+  // Empat karakter terakhir ID dompet — dekorasi nomor kartu, bukan data kartu asli.
+  const cardSuffix = wallet.id.replace(/[^a-zA-Z0-9]/g, "").slice(-4).toUpperCase();
 
   function run(fn: () => Promise<WalletState>) {
     startTransition(async () => {
@@ -128,45 +135,84 @@ function WalletCard({ wallet, index }: { wallet: WalletRow; index?: number }) {
   }
 
   return (
-    <StaggerItem
-      as="li"
-      index={index}
-      className={cn(
-        "rounded-card border-2 border-border bg-surface p-5 shadow-nb",
-        wallet.archived && "opacity-70",
-      )}
-    >
-      <div className="flex items-start gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl border-2 border-ink bg-block-blue text-ink">
-          {renderIcon(walletTypeIcon(wallet.type), "size-5")}
-        </span>
-
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold text-fg">
-            {wallet.name}
+    <StaggerItem as="li" index={index} className="space-y-2.5">
+      {/* Muka kartu ala ATM: gradasi per jenis dompet, chip, saldo, nomor tersamar */}
+      <div
+        className={cn(
+          "hb-atm-card relative overflow-hidden rounded-[1.4rem] border-2 border-ink p-5 text-ink shadow-ink",
+          WALLET_CARD_GRADIENT[wallet.type],
+          wallet.archived && "opacity-70",
+        )}
+      >
+        <div className="relative flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink bg-block-blue text-ink shadow-ink-xs">
+              {renderIcon(walletTypeIcon(wallet.type), "size-5")}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate font-display text-base leading-tight font-bold tracking-wide uppercase">
+                {wallet.name}
+              </p>
+              <p className="mt-0.5 truncate text-[11px] font-semibold text-ink/70">
+                {WALLET_TYPE_LABEL[wallet.type]}
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
             {wallet.archived ? (
-              <span className="ml-2 rounded-full border-2 border-border bg-surface-2 px-2 py-0.5 text-[10px] font-bold text-muted">
+              <span className="rounded-full border-2 border-ink bg-paper/80 px-2 py-0.5 text-[10px] font-bold text-ink">
                 arsip
               </span>
             ) : null}
-          </p>
-          <p className="text-xs text-muted mt-0.5">{WALLET_TYPE_LABEL[wallet.type]}</p>
+            <span aria-hidden className="grid size-7 place-items-center text-ink/75">
+              <Wifi className="size-5 rotate-90 stroke-[2.4]" />
+            </span>
+          </div>
         </div>
 
-        <p
-          className={cn(
-            "tabular shrink-0 text-right text-sm font-bold",
-            wallet.balance < 0 ? "text-danger" : "text-fg",
-          )}
-        >
-          <Money amount={wallet.balance} />
+        <div className="relative mt-5 flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <span
+              aria-hidden
+              className="relative grid h-8 w-12 place-items-center overflow-hidden rounded-lg border-2 border-ink bg-gradient-to-br from-[#ffe9a8] via-[#f6c744] to-[#d19a1e] shadow-ink-xs"
+            >
+              <span className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-ink/30" />
+              <span className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-ink/30" />
+              <span className="h-4 w-7 rounded border-2 border-ink/35" />
+            </span>
+            <p className="mt-3 text-[10px] font-bold tracking-[0.18em] text-ink/65 uppercase">
+              Saldo
+            </p>
+            <p
+              className={cn(
+                "tabular mt-0.5 font-display text-2xl leading-none font-bold sm:text-[1.75rem]",
+                wallet.balance < 0 ? "text-block-danger" : "text-ink",
+              )}
+            >
+              <Money amount={wallet.balance} />
+            </p>
+          </div>
           {liability && wallet.balance < 0 ? (
-            <span className="block text-[10px] font-normal text-muted">utang</span>
+            <span className="shrink-0 rounded-full border-2 border-ink bg-paper/80 px-2 py-0.5 text-[10px] font-bold text-block-danger">
+              utang
+            </span>
           ) : null}
-        </p>
+        </div>
+
+        <div className="relative mt-4 flex items-center justify-between gap-3">
+          <span
+            aria-hidden
+            className="tabular text-[11px] font-bold tracking-[0.2em] text-ink/75 sm:text-xs"
+          >
+            •••• •••• •••• {cardSuffix || "••••"}
+          </span>
+          <span className="font-display text-[11px] font-bold tracking-[0.16em] text-ink/75 uppercase">
+            HB Wallet
+          </span>
+        </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-1.5 px-1">
         <Button
           variant="ghost"
           onClick={() => setEditing((v) => !v)}
@@ -202,7 +248,7 @@ function WalletCard({ wallet, index }: { wallet: WalletRow; index?: number }) {
       {message ? (
         <p
           className={cn(
-            "mt-2 rounded-xl border-2 border-border px-3 py-2 text-xs font-semibold shadow-nb-xs",
+            "rounded-xl border-2 border-border px-3 py-2 text-xs font-semibold shadow-nb-xs",
             message.ok ? "bg-block-green text-ink" : "bg-block-red text-block-danger",
           )}
           role={message.ok ? "status" : "alert"}
@@ -212,7 +258,7 @@ function WalletCard({ wallet, index }: { wallet: WalletRow; index?: number }) {
       ) : null}
 
       {editing ? (
-        <form action={action} className="mt-4 flex flex-col gap-4 border-t-2 border-border pt-4">
+        <form action={action} className="flex flex-col gap-4 rounded-card border-2 border-border bg-surface p-5 shadow-nb">
           <WalletFields wallet={wallet} />
           <StateMessage state={state} />
           <Button type="submit" fullWidth loading={saving}>
@@ -235,7 +281,7 @@ export function WalletManager({ wallets }: { wallets: WalletRow[] }) {
       </Reveal>
 
       {active.length > 0 ? (
-        <Stagger as="ul" className="space-y-3.5">
+        <Stagger as="ul" className="space-y-5">
           {active.map((w, index) => (
             <WalletCard key={w.id} wallet={w} index={index} />
           ))}

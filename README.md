@@ -22,7 +22,7 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | Autentikasi | Email + password, Google OAuth, lupa password |
 | Sesi server | `getCurrentUser()` dengan `await connection()` |
 | Logika keuangan | Saldo, budget, sisa harian, periode gajian — **teruji unit** |
-| **Dompet** | CRUD + arsip, saldo dihitung otomatis, dukung saldo minus |
+| **Dompet** | CRUD + arsip, saldo dihitung otomatis, dukung saldo minus; tiap dompet tampil sebagai **kartu ala ATM** (gradasi per jenis, chip, ikon contactless, nomor kartu tersamar, saldo besar) dengan tombol aksi di bawah kartu |
 | **Kategori** | CRUD + arsip, pemilih ikon, pisah pengeluaran/pemasukan, kelompok 50/30/20 (Kebutuhan/Keinginan/Tabungan) |
 | **Onboarding** | Wizard 3 langkah: dompet → kategori → budget |
 | **Transaksi** | Catat/ubah/detail, riwayat + cari + filter, soft delete + undo |

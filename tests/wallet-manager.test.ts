@@ -125,6 +125,23 @@ describe("WalletManager form", () => {
     expect(bankIcon).not.toBe(cashIcon);
   });
 
+  it("renders each wallet as an ATM-style card with chip, masked number, and type-specific gradient", () => {
+    const { container } = render(h(WalletManager, { wallets: WALLETS }));
+    const faces = container.querySelectorAll(".hb-atm-card");
+    expect(faces).toHaveLength(2);
+
+    expect(faces[0].textContent).toContain("BCA");
+    expect(faces[0].textContent).toContain("Rekening Bank");
+    expect(faces[0].textContent).toContain("Rp250.000");
+    expect(faces[0].textContent).toContain("HB Wallet");
+    expect(faces[0].textContent).toMatch(/•••• •••• •••• [0-9A-F]{4}/);
+    expect(faces[1].textContent).toContain("Rp40.000");
+    // Different wallet types get different card gradients.
+    expect(faces[0].className).not.toBe(faces[1].className);
+    // Card actions (Ubah/Arsipkan/Hapus) stay outside the card face.
+    expect(faces[0].querySelector("button")).toBeNull();
+  });
+
   it("preselects the current type when editing a wallet", () => {
     render(h(WalletManager, { wallets: WALLETS }));
     fireEvent.click(screen.getAllByRole("button", { name: "Ubah" })[0]);

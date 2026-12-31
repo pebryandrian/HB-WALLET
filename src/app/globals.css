@@ -494,6 +494,18 @@ html[data-privacy="on"] .hb-money-real {
   text-shadow: none !important;
 }
 
+/* Kartu ATM dompet: pola titik halus di atas gradasi kartu (warna gradasi
+   diatur per jenis dompet lewat `WALLET_CARD_GRADIENT`). */
+.hb-atm-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(17, 17, 17, 0.14) 1.2px, transparent 1.2px);
+  background-size: 10px 10px;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 /* Kunci aplikasi: skrip inline memasang data-lock sebelum paint, lalu gate
    React menyetel "on" selama terkunci. Kerangka aplikasi disembunyikan total
    sampai PIN benar supaya catatan tidak sempat terlihat / terbaca. */
