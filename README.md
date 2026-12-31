@@ -36,7 +36,7 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | **Keamanan HTTP** | Header `Content-Security-Policy` (script/style inline khusus skrip pra-paint & React, connect hanya self + Supabase, form-action self + Google OAuth), `Permissions-Policy`, `Cross-Origin-Opener-Policy`, HSTS (produksi), `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` di `next.config.ts` |
 | **Dashboard** | Saldo, sisa budget, transaksi terakhir, breakdown kategori |
 | **Statistik** | Ringkasan, tren harian, perbandingan periode, kebocoran kecil |
-| **Pengaturan** | Profil, tanggal gajian, tema, ubah password, keluar |
+| **Pengaturan** | Profil, tanggal gajian, tema, ubah password, keluar; **Zona bahaya** berisi **Reset semua data keuangan** (akun, tema, tanggal gajian, & langganan notifikasi tetap; kategori bawaan dibuat ulang) dan **Hapus akun** permanen |
 | Tema & komponen UI | Terang & gelap (Neo-Brutalism), Button, Field, Card, ProgressBar, MoneyInput, OptionPicker, DatePicker |
 | **Berulang** | Aturan berulang: tambah/ubah/jeda/hapus, jalankan yang jatuh tempo (`/berulang`) |
 | **Ekspor CSV** | Tombol CSV di halaman Transaksi, mengikuti filter aktif, aman untuk Excel |
@@ -419,6 +419,7 @@ tests/offline-queue.test.ts      # antrean offline create/update/delete: penggab
 tests/offline-merge.test.ts      # penggabungan tampilan daftar transaksi dengan antrean offline (buat/ubah/hapus)
 tests/offline-transactions.test.ts  # integrasi antrean offline: edit form, hapus daftar/detail + batalkan, transaksi offline baru di daftar, label OfflineBar
 tests/goal-auto-save.test.ts     # setoran otomatis tujuan bulanan: jatuh tempo, idempotensi per bulan, transfer sumber, rollback, migrasi 0016
+tests/reset-data.test.ts          # reset data keuangan: urutan hapus, seed ulang kategori, akun/profil tetap, konfirmasi RESET
 tests/csv.test.ts                # ekspor CSV aman Excel + proteksi formula
 tests/recurring.test.ts          # tanggal berikutnya aturan berulang
 tests/calendar.test.ts           # grid kalender pemilih tanggal

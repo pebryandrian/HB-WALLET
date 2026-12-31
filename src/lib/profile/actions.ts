@@ -9,11 +9,13 @@ import {
   resolveNotificationPrefs,
 } from "@/lib/notifications/prefs";
 import { deleteAccountData } from "@/lib/profile/delete-account";
+import { resetFinancialData } from "@/lib/profile/reset-data";
 import {
   changePasswordSchema,
   deleteAccountSchema,
   fieldErrors,
   profileFormSchema,
+  resetDataSchema,
   themeSchema,
 } from "@/lib/validation";
 import { type AppTheme } from "@/lib/theme";
@@ -192,4 +194,37 @@ export async function deleteAccount(
 
   revalidatePath("/", "layout");
   return { ok: true, message: "Akunmu sudah dihapus." };
+}
+
+export type ResetDataState = { ok?: boolean; message?: string } | undefined;
+
+/**
+ * Reset seluruh data keuangan pengguna tanpa menghapus akun. Wajib mengetik
+ * "RESET" (divalidasi ulang di server). Data lokal perangkat (antrean offline
+ * & cache halaman) dibersihkan oleh komponen klien setelah berhasil.
+ */
+export async function resetUserData(
+  _prev: ResetDataState,
+  formData: FormData,
+): Promise<ResetDataState> {
+  const parsed = resetDataSchema.safeParse({ confirm: formData.get("confirm") ?? "" });
+  if (!parsed.success) {
+    return { ok: false, message: "Ketik RESET untuk mengonfirmasi reset data." };
+  }
+
+  const { user } = await getCurrentUser();
+  if (!user) return { ok: false, message: "Sesi habis. Muat ulang halaman lalu coba lagi." };
+
+  const result = await resetFinancialData({
+    userId: user.id,
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    adminKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  });
+  if (!result.ok) return { ok: false, message: result.message };
+
+  revalidatePath("/", "layout");
+  return {
+    ok: true,
+    message: "Semua data keuangan direset. Kategori bawaan sudah disiapkan lagi.",
+  };
 }

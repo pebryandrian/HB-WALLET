@@ -187,6 +187,14 @@ export const deleteAccountSchema = z.object({
     .pipe(z.literal("HAPUS", { error: "Ketik HAPUS untuk mengonfirmasi." })),
 });
 
+export const resetDataSchema = z.object({
+  confirm: z
+    .string({ error: "Ketik RESET untuk mengonfirmasi." })
+    .trim()
+    .toUpperCase()
+    .pipe(z.literal("RESET", { error: "Ketik RESET untuk mengonfirmasi." })),
+});
+
 export const changePasswordSchema = z
   .object({
     password: z

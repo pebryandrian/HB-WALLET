@@ -6,25 +6,14 @@ import { clearAppLock } from "@/lib/lock";
 const PAGE_CACHE_PREFIX = "hb-wallet-pages-";
 
 /**
- * Membersihkan data lokal pengguna saat keluar akun:
- * - antrean transaksi offline (`hb-offline-queue`),
- * - salinan halaman yang di-cache service worker (agar tidak bisa dibuka
- *   orang lain di perangkat yang sama).
- *
- * Dipanggil dari tombol keluar sebelum redirect; kegagalan diabaikan supaya
- * proses keluar tidak pernah terhalang.
+ * Bersihkan data offline perangkat (antrean transaksi & cache halaman service
+ * worker) tanpa menyentuh kunci PIN atau pengaturan notifikasi perangkat.
+ * Dipakai saat reset data keuangan (akun tetap) supaya transaksi lama di
+ * antrean/cache tidak muncul kembali.
  */
-export async function clearSessionLocalData(): Promise<void> {
-  try {
-    // PIN kunci aplikasi milik sesi sebelumnya tidak boleh mengunci akun berikutnya.
-    clearAppLock();
-  } catch {
-    // storage tidak tersedia
-  }
+export async function clearOfflineData(): Promise<void> {
   try {
     window.localStorage.removeItem("hb-offline-queue");
-    window.localStorage.removeItem("hb-push-endpoint");
-    window.localStorage.removeItem("hb-native-push-token");
     window.dispatchEvent(new Event("hb-offline-queue-change"));
   } catch {
     // storage tidak tersedia
@@ -45,4 +34,29 @@ export async function clearSessionLocalData(): Promise<void> {
   } catch {
     // service worker tidak aktif
   }
+}
+
+/**
+ * Membersihkan data lokal pengguna saat keluar akun:
+ * - antrean transaksi offline (`hb-offline-queue`),
+ * - salinan halaman yang di-cache service worker (agar tidak bisa dibuka
+ *   orang lain di perangkat yang sama).
+ *
+ * Dipanggil dari tombol keluar sebelum redirect; kegagalan diabaikan supaya
+ * proses keluar tidak pernah terhalang.
+ */
+export async function clearSessionLocalData(): Promise<void> {
+  try {
+    // PIN kunci aplikasi milik sesi sebelumnya tidak boleh mengunci akun berikutnya.
+    clearAppLock();
+  } catch {
+    // storage tidak tersedia
+  }
+  try {
+    window.localStorage.removeItem("hb-push-endpoint");
+    window.localStorage.removeItem("hb-native-push-token");
+  } catch {
+    // storage tidak tersedia
+  }
+  await clearOfflineData();
 }

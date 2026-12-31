@@ -4,12 +4,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 const deleteAccount = vi.fn(async () => ({ ok: false, message: "Gagal menghapus akun. Coba lagi sebentar lagi." }));
+const resetUserData = vi.fn(async () => ({ ok: false, message: "Gagal mereset data. Coba lagi sebentar lagi." }));
 
 vi.mock("@/lib/profile/actions", () => ({
   deleteAccount: (...args: unknown[]) => deleteAccount(...(args as [])),
+  resetUserData: (...args: unknown[]) => resetUserData(...(args as [])),
 }));
 vi.mock("@/components/offline/clear-session-local-data", () => ({
   clearSessionLocalData: vi.fn(async () => undefined),
+  clearOfflineData: vi.fn(async () => undefined),
 }));
 
 const { DangerZone } = await import("@/components/settings/danger-zone");
@@ -18,6 +21,7 @@ describe("DangerZone", () => {
   afterEach(() => {
     cleanup();
     deleteAccount.mockClear();
+    resetUserData.mockClear();
   });
 
   it("asks for confirmation before showing the typed-confirmation form", () => {
@@ -57,5 +61,27 @@ describe("DangerZone", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Hapus akun/ }));
     expect((screen.getByLabelText(/Ketik HAPUS/i) as HTMLInputElement).value).toBe("");
+  });
+
+  it("requires typing RESET before enabling the reset-data action", () => {
+    render(h(DangerZone));
+    expect(screen.getByText("Reset semua data keuangan")).toBeTruthy();
+    expect(screen.queryByLabelText(/Ketik RESET/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Reset data…/ }));
+    const input = screen.getByLabelText(/Ketik RESET/i) as HTMLInputElement;
+    const submit = screen.getByRole("button", { name: "Reset data" }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+
+    fireEvent.change(input, { target: { value: "reset" } });
+    expect(submit.disabled).toBe(false);
+
+    fireEvent.change(input, { target: { value: "RES" } });
+    expect(submit.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    expect(screen.queryByLabelText(/Ketik RESET/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Reset data…/ }));
+    expect((screen.getByLabelText(/Ketik RESET/i) as HTMLInputElement).value).toBe("");
   });
 });
