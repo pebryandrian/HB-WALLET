@@ -35,6 +35,7 @@ import {
   updateCategory,
 } from "@/lib/categories/actions";
 import {
+  applyBucketBudgetTemplate,
   deleteCategoryBudget,
   saveBucketRule,
   saveCategoryBudget,
@@ -341,5 +342,58 @@ describe("budget actions", () => {
     const fake = setup();
     state.current = { userId: null, supabase: fake.supabase };
     expect((await saveBucketRule(undefined, form({ need: "50", want: "30", saving: "20" })))?.message).toMatch(/sesi habis/i);
+  });
+
+  it("applies the 50/30/20 template: creates category budgets + total without overwriting existing", async () => {
+    const tables = baseTables();
+    tables.profiles[0] = { ...tables.profiles[0], meta: {} };
+    tables.categories = [
+      { id: CAT_EXPENSE, user_id: USER_ID, name: "Makan", icon: "utensils", type: "expense", archived: false, bucket: "need" },
+      { id: CAT_INCOME, user_id: USER_ID, name: "Gaji", icon: "banknote", type: "income", archived: false, bucket: null },
+      { id: CAT_USED, user_id: USER_ID, name: "Hiburan", icon: "gamepad-2", type: "expense", archived: false, bucket: "want" },
+      { id: CAT_BUDGETED, user_id: USER_ID, name: "Sudah ada", icon: "tag", type: "expense", archived: false, bucket: "need" },
+      { id: CAT_OTHER, user_id: OTHER_USER, name: "Rahasia", icon: "tag", type: "expense", archived: false, bucket: "need" },
+    ];
+    tables.transactions = [
+      { id: "tx-income", user_id: USER_ID, wallet_id: WALLET_ID, category_id: CAT_INCOME, type: "income", amount: 10_000_000, date: "2026-06-05", deleted_at: null },
+    ];
+    tables.budgets = [
+      { id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", user_id: USER_ID, category_id: CAT_BUDGETED, month: "2026-06-01", amount: 300_000, rollover: false },
+    ];
+    const fake = setup(tables);
+    const res = await applyBucketBudgetTemplate(undefined, form({ month: "2026-06-01" }));
+    expect(res?.ok).toBe(true);
+    expect(res?.message).toMatch(/2 budget kategori/);
+    // Makan (need) = 50% × 10jt = 5jt; Hiburan (want) = 30% × 10jt = 3jt.
+    const created = fake.tables.budgets.filter((b) => b.month === "2026-06-01");
+    expect(created.find((b) => b.category_id === CAT_EXPENSE)?.amount).toBe(5_000_000);
+    expect(created.find((b) => b.category_id === CAT_USED)?.amount).toBe(3_000_000);
+    // Existing category budget is untouched; no category budget for income/other users.
+    expect(created.filter((b) => b.category_id === CAT_BUDGETED)).toHaveLength(1);
+    expect(created.filter((b) => b.category_id === CAT_BUDGETED)[0].amount).toBe(300_000);
+    expect(created.find((b) => b.category_id === CAT_INCOME)).toBeUndefined();
+    expect(created.find((b) => b.category_id === CAT_OTHER)).toBeUndefined();
+    // Total budget = income − saving = 80% × 10jt = 8jt.
+    expect(created.find((b) => b.category_id === null)?.amount).toBe(8_000_000);
+  });
+
+  it("skips the template message when there is no income or no session", async () => {
+    const fake = setup();
+    const res = await applyBucketBudgetTemplate(undefined, form({ month: "2026-05-01" }));
+    expect(res?.ok).toBeUndefined();
+    expect(res?.message).toMatch(/Belum ada pemasukan/);
+    state.current = { userId: null, supabase: fake.supabase };
+    expect((await applyBucketBudgetTemplate(undefined, form({ month: "2026-05-01" })))?.message).toMatch(/sesi habis/i);
+  });
+
+  it("explains when migration 0014 is missing while applying the template", async () => {
+    const tables = baseTables();
+    tables.transactions = [
+      { id: "tx-income", user_id: USER_ID, wallet_id: WALLET_ID, category_id: CAT_INCOME, type: "income", amount: 10_000_000, date: "2026-05-05", deleted_at: null },
+    ];
+    const fake = createFakeSupabase(tables, { missingBucketColumn: true });
+    state.current = { userId: USER_ID, supabase: fake.supabase };
+    const res = await applyBucketBudgetTemplate(undefined, form({ month: "2026-05-01" }));
+    expect(res?.message).toMatch(/migrasi 0014/i);
   });
 });

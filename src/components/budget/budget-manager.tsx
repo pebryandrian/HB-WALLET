@@ -4,15 +4,15 @@ import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 
+import { BudgetStatusText } from "@/components/budget/budget-status-text";
+import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
-import { BucketOverviewCard } from "@/components/budget/bucket-overview";
+import { BucketOverviewCard, BucketBudgetTemplateButton } from "@/components/budget/bucket-overview";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
 import { Field, Select } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { ProgressBar } from "@/components/ui/progress";
 import { cn } from "@/lib/cn";
-import { budgetStatusLine as statusLine } from "@/lib/finance/budget";
-import { formatRupiah } from "@/lib/finance/format";
 import { renderIcon } from "@/lib/icons";
 import {
   deleteCategoryBudget,
@@ -77,10 +77,11 @@ function TotalBudgetForm({
             </span>
           </div>
           <p className="tabular mt-2 font-display text-3xl font-bold text-fg">
-            {formatRupiah(total.amount)}
+            <Money amount={total.amount} />
           </p>
           <p className="mt-1 text-xs font-medium text-muted">
-            Terpakai {formatRupiah(total.spent)} · {statusLine(total.remaining, total.ratio)}
+            Terpakai <Money amount={total.spent} /> ·{" "}
+            <BudgetStatusText remaining={total.remaining} ratio={total.ratio} />
           </p>
           <ProgressBar
             value={Math.round(total.ratio * 100)}
@@ -96,9 +97,16 @@ function TotalBudgetForm({
               )}
               role="status"
             >
-              {total.status === "lewat"
-                ? `Budget total sudah lewat ${formatRupiah(Math.abs(total.remaining))}. Tahan dulu sampai periode baru ya.`
-                : `Hampir habis nih. Sisa ${formatRupiah(total.remaining)}.`}
+              {total.status === "lewat" ? (
+                <>
+                  Budget total sudah lewat <Money amount={Math.abs(total.remaining)} />. Tahan dulu
+                  sampai periode baru ya.
+                </>
+              ) : (
+                <>
+                  Hampir habis nih. Sisa <Money amount={total.remaining} />.
+                </>
+              )}
             </p>
           ) : null}
           <div className="mt-4 border-t-2 border-border pt-3">
@@ -201,7 +209,7 @@ function CategoryBudgetCard({
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold text-fg">{item.name}</p>
           <p className="tabular mt-0.5 text-xs font-medium text-muted">
-            {formatRupiah(item.spent)} dari {formatRupiah(item.amount)}
+            <Money amount={item.spent} /> dari <Money amount={item.amount} />
           </p>
         </div>
         <span
@@ -231,7 +239,7 @@ function CategoryBudgetCard({
           item.status === "lewat" ? "text-danger" : item.status === "waspada" ? "text-warning" : "text-muted",
         )}
       >
-        {statusLine(remaining, item.ratio)}
+        <BudgetStatusText remaining={remaining} ratio={item.ratio} />
       </p>
 
       <div className="mt-3 flex flex-wrap gap-1.5">
@@ -405,6 +413,17 @@ export function BudgetManager({
         ratios={data.bucketRatios}
         bucketsAvailable={data.bucketsAvailable}
       />
+
+      {data.bucketsAvailable ? (
+        <BucketBudgetTemplateButton
+          monthISO={data.monthISO}
+          disabledHint={
+            data.income <= 0
+              ? "Catat pemasukan di periode ini dulu supaya template bisa dihitung."
+              : null
+          }
+        />
+      ) : null}
 
       <section className="space-y-4">
         <h2 className="text-xs font-bold tracking-wide text-muted uppercase">

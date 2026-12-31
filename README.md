@@ -26,7 +26,8 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | **Kategori** | CRUD + arsip, pemilih ikon, pisah pengeluaran/pemasukan, kelompok 50/30/20 (Kebutuhan/Keinginan/Tabungan) |
 | **Onboarding** | Wizard 3 langkah: dompet → kategori → budget |
 | **Transaksi** | Catat/ubah/detail, riwayat + cari + filter, soft delete + undo |
-| **Budget** | Total & per kategori, rollover, progress berwarna, ringkasan aturan 50/30/20 (porsi bisa diubah, default 50/30/20) |
+| **Budget** | Total & per kategori, rollover, progress berwarna, ringkasan aturan 50/30/20 (porsi bisa diubah, default 50/30/20), tombol **Isi budget dari 50/30/20** untuk membuat batas kategori + total otomatis dari pemasukan periode |
+| **Mode privasi (sembunyikan saldo)** | Tombol mata di header semua halaman: semua nominal diganti `Rp•••••` tanpa mengubah data; preferensi perangkat di `localStorage` + cookie `hb-privacy`, diterapkan skrip inline sebelum paint sehingga angka asli tidak berkedip saat muat ulang |
 | **Dashboard** | Saldo, sisa budget, transaksi terakhir, breakdown kategori |
 | **Statistik** | Ringkasan, tren harian, perbandingan periode, kebocoran kecil |
 | **Pengaturan** | Profil, tanggal gajian, tema, ubah password, keluar |
@@ -377,6 +378,8 @@ tests/balances.test.ts           # saldo dompet, transfer netral, saldo arsip
 tests/budget.test.ts             # progres budget, rollover, ambang 80/100
 tests/buckets.test.ts            # porsi 50/30/20: default, validasi meta, merge meta, pengelompokan
 tests/buckets-loader.test.ts     # loader /budget: target per bucket, pemasukan, fallback migrasi 0014
+tests/budget-template.test.ts    # template 50/30/20: pembagian per kelompok, pembulatan, lewati yang sudah ada
+tests/privacy.test.ts            # mode privasi: toggle, persistensi, masking nominal & teks notifikasi
 tests/assets.test.ts             # ringkasan aset + rumus kekayaan bersih (dompet + aset + piutang − utang)
 tests/assets-actions.test.ts     # CRUD aset, isolasi pengguna, loader /aset & Beranda, fallback migrasi 0015
 tests/daily-safe.test.ts         # periode gajian, hari tersisa, jatah harian
@@ -634,7 +637,9 @@ tidak bergantung pada zona waktu mesin.
 20. ~~**Aset & kekayaan bersih** — halaman `/aset` + tabel `assets` (migrasi 0015), kartu ringkas di Beranda~~ ✅ selesai (terapkan migrasi 0015)
 21. ~~**Setoran tujuan & pelunasan utang otomatis membuat transaksi** — setoran jadi transfer dompet sumber → dompet tujuan, pelunasan menjadi pengeluaran/pemasukan dari dompet terpilih~~ ✅ selesai
 22. ~~**Pengingat jatuh tempo utang/piutang** — notifikasi H-3 s/d 7 hari lewat lewat generator notifikasi + cron, preferensi akun `debt`~~ ✅ selesai
-23. **Langkah berikutnya** — build AAB bertanda tangan lalu unggah ke Play Console; build iOS butuh macOS + Xcode
+23. ~~**Mode privasi (sembunyikan saldo)** — tombol mata di header, nominal diganti `Rp•••••` di semua halaman tanpa mengubah data, preferensi perangkat + skrip anti-kedip~~ ✅ selesai
+24. ~~**Template budget 50/30/20** — tombol di kartu 50/30/20 untuk mengisi batas tiap kategori aktif + budget total dari pemasukan periode; budget yang sudah ada tidak ditimpa~~ ✅ selesai
+25. **Langkah berikutnya** — build AAB bertanda tangan lalu unggah ke Play Console; build iOS butuh macOS + Xcode
 
 Semua tabel di skema dan fitur inti sudah lengkap; sisa pekerjaan bersifat distribusi & uji
 perangkat.

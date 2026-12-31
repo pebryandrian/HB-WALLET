@@ -2,15 +2,15 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import { Pencil } from "lucide-react";
+import { Pencil, Sparkles } from "lucide-react";
 
+import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { ProgressBar } from "@/components/ui/progress";
-import { saveBucketRule, type BudgetState } from "@/lib/budgets/actions";
+import { applyBucketBudgetTemplate, saveBucketRule, type BudgetState } from "@/lib/budgets/actions";
 import { cn } from "@/lib/cn";
 import type { BucketOverview as BucketOverviewData, BucketSummary } from "@/lib/finance/buckets";
-import { formatRupiah } from "@/lib/finance/format";
 
 type BucketKey = BucketSummary["key"];
 
@@ -113,8 +113,8 @@ function BucketRow({ item, income }: { item: BucketSummary; income: number }) {
       </div>
       <p className="mt-1 text-[11px] font-medium text-muted">{item.description}</p>
       <p className="tabular mt-2 text-xs font-semibold text-fg">
-        {formatRupiah(item.spent)}{" "}
-        <span className="font-medium text-muted">dari target {formatRupiah(item.target)}</span>
+        <Money amount={item.spent} />{" "}
+        <span className="font-medium text-muted">dari target <Money amount={item.target} /></span>
       </p>
       <ProgressBar
         value={income > 0 ? Math.round(item.ratio * 100) : 0}
@@ -123,11 +123,17 @@ function BucketRow({ item, income }: { item: BucketSummary; income: number }) {
         className="mt-2.5"
       />
       <p className="mt-1.5 text-[11px] font-semibold text-muted">
-        {income <= 0
-          ? "Target belum bisa dihitung — belum ada pemasukan."
-          : item.remaining >= 0
-            ? `Sisa ${formatRupiah(item.remaining)}`
-            : `Lewat ${formatRupiah(Math.abs(item.remaining))}`}
+        {income <= 0 ? (
+          "Target belum bisa dihitung — belum ada pemasukan."
+        ) : item.remaining >= 0 ? (
+          <>
+            Sisa <Money amount={item.remaining} />
+          </>
+        ) : (
+          <>
+            Lewat <Money amount={Math.abs(item.remaining)} />
+          </>
+        )}
       </p>
     </li>
   );
@@ -148,6 +154,42 @@ function InlineBucketRuleForm({ ratios }: { ratios: BucketOverviewData["ratios"]
         Simpan porsi
       </Button>
     </form>
+  );
+}
+
+/** Tombol "Isi budget dari 50/30/20" — menerapkan template untuk bulan terpilih. */
+function BucketBudgetTemplateButton({
+  monthISO,
+  disabledHint,
+}: {
+  monthISO: string;
+  disabledHint: string | null;
+}) {
+  const [state, action, pending] = useActionState(applyBucketBudgetTemplate, undefined);
+  return (
+    <div className="mt-4 rounded-xl border-2 border-border bg-surface-2/60 p-3.5">
+      <p className="text-xs font-bold text-fg">Pakai porsi ini untuk budget kategori</p>
+      <p className="mt-1 text-[11px] font-medium text-muted">
+        Buat batas tiap kategori pengeluaran aktif sesuai kelompoknya (dibagi rata per kelompok),
+        plus budget total = pemasukan − tabungan. Budget yang sudah ada tidak ditimpa.
+      </p>
+      <form action={action} className="mt-2.5">
+        <input type="hidden" name="month" value={monthISO} />
+        <Button
+          type="submit"
+          loading={pending}
+          disabled={disabledHint !== null}
+          leading={<Sparkles aria-hidden className="size-4" />}
+          className="min-h-11 w-full text-sm"
+        >
+          Isi budget dari 50/30/20
+        </Button>
+      </form>
+      {disabledHint ? (
+        <p className="mt-2 text-[11px] font-medium text-muted">{disabledHint}</p>
+      ) : null}
+      <StateMessage state={state} />
+    </div>
   );
 }
 
@@ -202,9 +244,13 @@ export function BucketOverviewCard({
       ) : (
         <>
           <p className="mt-1 text-xs font-medium text-muted">
-            {hasIncome
-              ? `Dari pemasukan ${formatRupiah(overview.income)} di periode ini.`
-              : "Catat pemasukan di periode ini supaya target tiap kelompok bisa dihitung."}
+            {hasIncome ? (
+              <>
+                Dari pemasukan <Money amount={overview.income} /> di periode ini.
+              </>
+            ) : (
+              "Catat pemasukan di periode ini supaya target tiap kelompok bisa dihitung."
+            )}
           </p>
 
           <ul className="mt-4 space-y-3">
@@ -215,7 +261,7 @@ export function BucketOverviewCard({
 
           {overview.unassigned > 0 ? (
             <p className="mt-3 rounded-xl border-2 border-dashed border-border bg-surface-2/60 px-3 py-2.5 text-xs font-semibold text-fg">
-              Belum dikelompokkan: {formatRupiah(overview.unassigned)}.{" "}
+              Belum dikelompokkan: <Money amount={overview.unassigned} />.{" "}
               <Link href="/kategori" className="underline underline-offset-2">
                 Atur kelompok kategori
               </Link>{" "}
@@ -229,3 +275,5 @@ export function BucketOverviewCard({
     </section>
   );
 }
+
+export { BucketBudgetTemplateButton };

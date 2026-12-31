@@ -42,15 +42,17 @@ describe("BucketOverviewCard", () => {
 
     expect(screen.getByText("Aturan 50/30/20")).toBeTruthy();
     expect(screen.getByText("Kebutuhan 50% · Keinginan 30% · Tabungan 20%")).toBeTruthy();
-    expect(screen.getByText(/Dari pemasukan Rp8\.000\.000/)).toBeTruthy();
+    expect(screen.getByText(/Dari pemasukan/)).toBeTruthy();
+    expect(screen.getByText("Rp8.000.000")).toBeTruthy();
     expect(screen.getByText("Kebutuhan")).toBeTruthy();
     expect(screen.getByText("Keinginan")).toBeTruthy();
     expect(screen.getByText("Tabungan")).toBeTruthy();
     // Target kebutuhan 50% × 8jt = 4jt, terpakai 2jt → sisa 2jt.
-    expect(screen.getByText("Sisa Rp2.000.000")).toBeTruthy();
-    expect(screen.getByText(/dari target Rp4\.000\.000/)).toBeTruthy();
+    const needRow = screen.getByText("Kebutuhan").closest("li");
+    expect(needRow?.textContent).toContain("Rp2.000.000");
+    expect(needRow?.textContent).toContain("Rp4.000.000");
     expect(screen.getAllByRole("progressbar")).toHaveLength(3);
-    expect(screen.getByText(/Belum dikelompokkan: Rp250\.000/)).toBeTruthy();
+    expect(screen.getByText(/Belum dikelompokkan/).textContent).toContain("Rp250.000");
   });
 
   it("menampilkan pesan bila belum ada pemasukan dan bukan error", () => {
