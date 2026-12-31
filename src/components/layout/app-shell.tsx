@@ -5,7 +5,7 @@ import { ShellChrome } from "@/components/layout/shell-chrome";
 /** Kerangka aplikasi: konten + bottom nav + FAB. Chrome mengikuti pathname. */
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative min-h-dvh">
+    <div data-app-shell className="relative min-h-dvh">
       <main className="pt-safe mx-auto w-full max-w-lg px-4 pb-[calc(10.25rem+env(safe-area-inset-bottom))] lg:max-w-2xl lg:px-6">
         {children}
       </main>

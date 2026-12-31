@@ -9,6 +9,7 @@ import { NativeBackButton } from "@/components/native/native-back-button";
 import { NativeDeepLinks } from "@/components/native/native-deep-links";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { PRIVACY_SCRIPT } from "@/lib/privacy";
+import { LOCK_SCRIPT } from "@/lib/lock";
 
 import "./globals.css";
 
@@ -63,6 +64,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: LAUNCH_SCRIPT }} />
         {/* Terapkan mode privasi sebelum paint pertama agar nominal tidak berkedip. */}
         <script dangerouslySetInnerHTML={{ __html: PRIVACY_SCRIPT }} />
+        {/* Tandai kunci aplikasi aktif sebelum paint agar isi tidak sempat terlihat. */}
+        <script dangerouslySetInnerHTML={{ __html: LOCK_SCRIPT }} />
       </head>
       <body className="min-h-dvh antialiased">
         <ThemeProvider>

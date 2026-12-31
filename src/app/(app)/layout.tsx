@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 
 import { AppShell } from "@/components/layout/app-shell";
+import { AppLockGate } from "@/components/lock/app-lock";
 import { NotificationCountProvider } from "@/components/notifications/notification-count-provider";
 import { NotificationCountSync } from "@/components/notifications/notification-count-sync";
 import { OfflineBar } from "@/components/offline/offline-bar";
@@ -22,14 +23,21 @@ import { resolveChosenTheme } from "@/lib/theme";
  */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <AppShell>
-      <NotificationCountProvider>
-        <Suspense fallback={null}>
-          <AppChrome />
-        </Suspense>
-        {children}
-      </NotificationCountProvider>
-    </AppShell>
+    <>
+      <AppShell>
+        <NotificationCountProvider>
+          <Suspense fallback={null}>
+            <AppChrome />
+          </Suspense>
+          {children}
+        </NotificationCountProvider>
+      </AppShell>
+      {/*
+        Gate kunci berada DI LUAR AppShell supaya tetap terlihat saat CSS
+        menyembunyikan kerangka aplikasi berdasarkan `[data-lock]`.
+      */}
+      <AppLockGate />
+    </>
   );
 }
 

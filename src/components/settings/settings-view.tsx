@@ -7,6 +7,7 @@ import { Bell, ChevronRight, LogOut, Palette, User } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { useThemePreference } from "@/components/theme/use-theme-preference";
 import { PushSettings } from "@/components/notifications/push-settings";
+import { AppLockSettings } from "@/components/lock/app-lock";
 import { clearSessionLocalData } from "@/components/offline/clear-session-local-data";
 import { DangerZone } from "@/components/settings/danger-zone";
 import { Button } from "@/components/ui/button";
@@ -163,6 +164,8 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
           </span>
         </div>
       </section>
+
+      <AppLockSettings />
 
       {/* Notifications */}
       <section className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">

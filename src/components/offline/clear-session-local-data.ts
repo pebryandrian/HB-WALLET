@@ -1,5 +1,7 @@
 "use client";
 
+import { clearAppLock } from "@/lib/lock";
+
 /** Nama cache halaman yang dikelola `public/sw.js`. */
 const PAGE_CACHE_PREFIX = "hb-wallet-pages-";
 
@@ -13,6 +15,12 @@ const PAGE_CACHE_PREFIX = "hb-wallet-pages-";
  * proses keluar tidak pernah terhalang.
  */
 export async function clearSessionLocalData(): Promise<void> {
+  try {
+    // PIN kunci aplikasi milik sesi sebelumnya tidak boleh mengunci akun berikutnya.
+    clearAppLock();
+  } catch {
+    // storage tidak tersedia
+  }
   try {
     window.localStorage.removeItem("hb-offline-queue");
     window.localStorage.removeItem("hb-push-endpoint");

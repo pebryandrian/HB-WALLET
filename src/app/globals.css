@@ -493,3 +493,10 @@ html[data-privacy="on"] .hb-money-real {
   color: transparent !important;
   text-shadow: none !important;
 }
+
+/* Kunci aplikasi: skrip inline memasang data-lock sebelum paint, lalu gate
+   React menyetel "on" selama terkunci. Kerangka aplikasi disembunyikan total
+   sampai PIN benar supaya catatan tidak sempat terlihat / terbaca. */
+html[data-lock] [data-app-shell] {
+  visibility: hidden;
+}
