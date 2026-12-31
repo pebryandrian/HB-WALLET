@@ -15,6 +15,7 @@ const PROTECTED = [
   "/notifikasi",
   "/tujuan",
   "/utang",
+  "/aset",
   "/impor",
   "/pengaturan",
 ];
