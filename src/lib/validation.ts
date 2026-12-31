@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { ASSET_KINDS } from "@/lib/finance/assets";
 import { BUCKET_KEYS } from "@/lib/finance/buckets";
 
 export const TRANSACTION_TYPES = ["expense", "income", "transfer"] as const;
@@ -243,6 +244,17 @@ export const debtSchema = z.object({
     .min(1, "Nominal harus lebih dari 0")
     .max(MAX_AMOUNT, "Nominal terlalu besar"),
   due_date: isoDate.nullable().optional(),
+  note: z.string().trim().max(200, "Catatan maksimal 200 karakter").optional(),
+});
+
+export const assetSchema = z.object({
+  name: z.string().trim().min(1, "Nama aset wajib diisi").max(60, "Maksimal 60 karakter"),
+  kind: z.enum(ASSET_KINDS, { error: "Pilih jenis aset" }),
+  value: z
+    .number({ error: "Nilai aset harus angka" })
+    .int("Nilai aset harus bilangan bulat")
+    .min(1, "Nilai aset harus lebih dari 0")
+    .max(MAX_AMOUNT, "Nilai aset terlalu besar"),
   note: z.string().trim().max(200, "Catatan maksimal 200 karakter").optional(),
 });
 

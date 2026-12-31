@@ -37,6 +37,7 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | **Notifikasi in-app** | Lonceng di header + halaman `/notifikasi`: peringatan budget 80%/100%, pengingat tagihan rutin, pengingat catat harian, tandai dibaca, hapus |
 | **Tujuan tabungan** | Halaman `/tujuan`: target, tenggat opsional, dompet terkait, tambah setoran, progres, saran tabungan bulanan, arsip |
 | **Utang & piutang** | Halaman `/utang`: catat utang/piutang, jatuh tempo, catatan, tandai lunas, ringkasan total |
+| **Aset & kekayaan bersih** | Halaman `/aset`: catat aset di luar dompet (properti/kendaraan/emas/investasi/lainnya) dengan nilai manual, arsip, ringkasan kekayaan bersih = dompet + aset + piutang − utang; kartu ringkas juga tampil di Beranda |
 | **Berbagi budget (viewer + editor)** | Kode undangan sekali pakai di Pengaturan (role Hanya lihat / Bisa mengubah); pemilik bisa mengganti role anggota; `/budget` menampilkan "Budget bersama" dan editor bisa mengubah batas budget pemilik |
 | **Impor CSV** | Halaman `/impor`: file/paste CSV (format ekspor HB Wallet atau bank/e-wallet), petakan kolom, pratinjau baris + error/duplikat, impor batch idempoten, riwayat di `imports` |
 | **Notifikasi push (PWA)** | Web Push (RFC 8291 + VAPID) di Pengaturan: aktif/nonaktif per perangkat, tombol kirim tes; jenis notifikasi mengikuti preferensi akun (kartu Notifikasi); service worker menampilkan & membuka tautan notifikasi |
@@ -85,6 +86,10 @@ Catatan migrasi:
   Tanpa migrasi ini halaman Budget tetap tampil dengan petunjuk migrasi, dan kategori tetap bisa
   disimpan tanpa kelompok. Porsi 50/30/20 disimpan di `profiles.meta.bucketRule` sehingga tidak
   butuh migrasi tambahan.
+- `supabase/migrations/0015_assets.sql` menambah tabel `assets` (aset di luar dompet: nama, jenis
+  `property`/`vehicle`/`gold`/`investment`/`other`, nilai manual, catatan, arsip) + RLS pemilik.
+  Tanpa migrasi ini halaman `/aset` tetap tampil dengan pesan migrasi dan kekayaan bersih dihitung
+  dari dompet, utang, dan piutang saja.
 - Push native opsional: butuh `FCM_SERVICE_ACCOUNT_JSON` (Android) dan/atau `APNS_KEY_ID`,
   `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (+ opsional `APNS_BUNDLE_ID`, `APNS_HOST`) di environment
   Vercel (lihat `.env.example`). Tanpa itu kartu push native menjelaskan bahwa server belum
@@ -150,7 +155,8 @@ Jalankan **berurutan** di Dashboard Supabase → **SQL Editor**:
 10. `supabase/migrations/0010_budget_sharing.sql` — berbagi budget (viewer): `budget_invites` + RPC kode undangan & progres read-only
 11. `supabase/migrations/0011_push_subscriptions.sql` — langganan Web Push per perangkat (`push_subscriptions`; kolom preferensi perangkat lama tetap ada tetapi tidak dipakai) + 0013 `native_push_tokens.sql` — token push native FCM/APNs
 12. `supabase/migrations/0012_budget_sharing_editor.sql` — role `editor` berbagi budget: role pada kode undangan, ganti role anggota, RPC `save_shared_budget` / `delete_shared_budget`
-13. `supabase/migrations/0014_category_buckets.sql` — kolom `categories.bucket` untuk kelompok 50/30/20 + backfill kategori bawaan
+13. `supabase/migrations/0014_category_buckets.sql` - kolom `categories.bucket` untuk kelompok 50/30/20 + backfill kategori bawaan
+14. `supabase/migrations/0015_assets.sql` - tabel `assets` untuk aset di luar dompet & kekayaan bersih (+ RLS)
 
 Alternatif bila memakai Supabase CLI:
 
@@ -371,6 +377,8 @@ tests/balances.test.ts           # saldo dompet, transfer netral, saldo arsip
 tests/budget.test.ts             # progres budget, rollover, ambang 80/100
 tests/buckets.test.ts            # porsi 50/30/20: default, validasi meta, merge meta, pengelompokan
 tests/buckets-loader.test.ts     # loader /budget: target per bucket, pemasukan, fallback migrasi 0014
+tests/assets.test.ts             # ringkasan aset + rumus kekayaan bersih (dompet + aset + piutang − utang)
+tests/assets-actions.test.ts     # CRUD aset, isolasi pengguna, loader /aset & Beranda, fallback migrasi 0015
 tests/daily-safe.test.ts         # periode gajian, hari tersisa, jatah harian
 tests/format.test.ts             # format Rupiah, ringkas, tanda
 tests/filters-analytics.test.ts  # filter transaksi, ringkasan, tren
@@ -467,6 +475,12 @@ tidak bergantung pada zona waktu mesin.
   Logika murni di `src/lib/finance/goals.ts`, aksi di `src/lib/goals/actions.ts`.
 - **Utang & piutang (`/utang`)**: jenis (Saya berutang / Orang berutang), nama pihak, nominal,
   jatuh tempo opsional, catatan, tandai lunas/belum, hapus, ringkasan total utang/piutang/selisih.
+- **Aset & kekayaan bersih (`/aset`)**: aset di luar dompet (properti, kendaraan, emas & logam
+  mulia, investasi, lainnya) dengan nilai sekarang yang diperbarui manual, catatan, arsip/hapus.
+  Kekayaan bersih = saldo dompet aktif (termasuk kartu kredit/paylater) + nilai aset aktif +
+  piutang belum lunas − utang belum lunas; tampil di hero `/aset` dan kartu ringkas di Beranda
+  (tautan ke `/aset`). Butuh migrasi `0015_assets.sql`; sebelum itu halaman menampilkan petunjuk
+  migrasi dan kekayaan bersih dihitung dari dompet, utang, dan piutang saja.
   Logika murni di `src/lib/finance/debts.ts`, aksi di `src/lib/debts/actions.ts`.
 - Kedua halaman memakai ulang pola kartu + `Collapsible`, ikon blok warna, `MoneyInput`,
   `DatePicker`, dan `OptionPicker`; tautan ada di menu Pengaturan dan keduanya masuk rute
@@ -600,7 +614,9 @@ tidak bergantung pada zona waktu mesin.
 16. ~~**Bungkus native via Capacitor** — proyek Android & iOS (`android/`, `ios/`), deep link OAuth, ikon native, tombol kembali Android~~ ✅ selesai
 17. ~~**Kesiapan rilis store** — halaman publik `/privasi` & `/hapus-akun`, fitur hapus akun (Zona bahaya di Pengaturan), metadata privasi, signing Android (`android/keystore.properties.example`), panduan `docs/RILIS-PLAYSTORE-APPSTORE.md`~~ ✅ selesai
 18. ~~**Push native FCM/APNs** — plugin `@capacitor/push-notifications`, tabel `native_push_tokens`, pengirim FCM HTTP v1 + APNs HTTP/2, kartu Pengaturan di aplikasi native~~ ✅ selesai (butuh kredensial Firebase/APNs untuk aktif)
-19. **Langkah berikutnya** — build AAB bertanda tangan lalu unggah ke Play Console; build iOS butuh macOS + Xcode
+19. ~~**Aturan 50/30/20** — kelompok kategori (`categories.bucket`, migrasi 0014), porsi akun di `profiles.meta.bucketRule`, kartu ringkasan di `/budget`~~ ✅ selesai
+20. ~~**Aset & kekayaan bersih** — halaman `/aset` + tabel `assets` (migrasi 0015), kartu ringkas di Beranda~~ ✅ selesai (terapkan migrasi 0015)
+21. **Langkah berikutnya** — build AAB bertanda tangan lalu unggah ke Play Console; build iOS butuh macOS + Xcode
 
 Semua tabel di skema dan fitur inti sudah lengkap; sisa pekerjaan bersifat distribusi & uji
 perangkat.

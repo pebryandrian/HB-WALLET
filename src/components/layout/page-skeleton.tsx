@@ -140,6 +140,17 @@ export function DebtsSkeleton() {
   );
 }
 
+export function AssetsSkeleton() {
+  return (
+    <div className="space-y-4" aria-hidden>
+      <div className="h-56 animate-pulse rounded-card bg-surface" />
+      <div className="h-14 animate-pulse rounded-xl bg-surface-2" />
+      <div className="h-28 animate-pulse rounded-card bg-surface" />
+      <div className="h-28 animate-pulse rounded-card bg-surface" />
+    </div>
+  );
+}
+
 export function RecurringSkeleton() {
   return (
     <div className="space-y-3" aria-hidden>

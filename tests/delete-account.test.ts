@@ -106,6 +106,20 @@ describe("deleteAccountData", () => {
     const res = await deleteAccountData({ userId: USER_ID, url: BASE, adminKey: "service-key", fetchImpl });
     expect(res).toEqual({ ok: true });
   });
+
+  it("continues when an optional table is not available yet (404)", async () => {
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      // Simulate migration 0015 not applied: assets table missing.
+      if (method === "DELETE" && url.includes("/rest/v1/assets?")) {
+        return new Response(JSON.stringify({ code: "PGRST205", message: "Could not find the table 'public.assets'" }), { status: 404 });
+      }
+      return new Response(null, { status: 204 });
+    }) as typeof fetch;
+    const res = await deleteAccountData({ userId: USER_ID, url: BASE, adminKey: "service-key", fetchImpl });
+    expect(res).toEqual({ ok: true });
+  });
 });
 
 describe("deleteAccount action", () => {

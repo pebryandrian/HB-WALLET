@@ -238,6 +238,9 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
         <Link href="/utang" className="flex min-h-12 items-center justify-between gap-3 border-t-2 border-border px-5 py-3.5 text-sm font-semibold text-fg transition hover:bg-surface-2 active:bg-surface-2">
           Utang &amp; piutang <ChevronRight aria-hidden className="size-4 text-fg" />
         </Link>
+        <Link href="/aset" className="flex min-h-12 items-center justify-between gap-3 border-t-2 border-border px-5 py-3.5 text-sm font-semibold text-fg transition hover:bg-surface-2 active:bg-surface-2">
+          Aset &amp; kekayaan bersih <ChevronRight aria-hidden className="size-4 text-fg" />
+        </Link>
         <Link href="/notifikasi" className="flex min-h-12 items-center justify-between gap-3 border-t-2 border-border px-5 py-3.5 text-sm font-semibold text-fg transition hover:bg-surface-2 active:bg-surface-2">
           Notifikasi <ChevronRight aria-hidden className="size-4 text-fg" />
         </Link>

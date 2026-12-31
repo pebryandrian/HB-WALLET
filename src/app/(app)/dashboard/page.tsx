@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowRight, Layers, Plus, Wallet } from "lucide-react";
+import { ArrowRight, Landmark, Layers, Plus, Wallet } from "lucide-react";
 
 import { ProgressBar } from "@/components/ui/progress";
 import { TransactionRow } from "@/components/transaction/transaction-row";
@@ -227,6 +227,39 @@ async function DashboardContent({
         </Link>
       </Reveal>
 
+      {/* Net worth card */}
+      <Reveal>
+        <Link
+          href="/aset"
+          className="mt-4 block rounded-card border-2 border-border bg-surface p-5 shadow-nb transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-nb-xs"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-muted uppercase">
+              <Landmark aria-hidden className="size-3.5" /> Kekayaan bersih
+            </span>
+            <ArrowRight aria-hidden className="size-4 shrink-0 text-muted" />
+          </div>
+          <p
+            className={cn(
+              "tabular mt-2 font-display text-xl font-bold",
+              s.netWorth.netWorth < 0 ? "text-negative" : "text-fg",
+            )}
+          >
+            {formatRupiah(s.netWorth.netWorth)}
+          </p>
+          <p className="mt-1.5 text-[11px] font-medium text-muted">
+            Dompet {formatRupiah(s.netWorth.walletTotal)} · Aset{" "}
+            {formatRupiah(s.netWorth.assetsTotal)} · Piutang{" "}
+            {formatRupiah(s.netWorth.receivableOpen)} · Utang {formatRupiah(s.netWorth.debtOpen)}
+          </p>
+          {s.assetCount === 0 ? (
+            <span className="mt-1.5 block text-[11px] font-medium text-muted">
+              Catat aset seperti rumah, kendaraan, emas, atau investasi supaya angkanya utuh.
+            </span>
+          ) : null}
+        </Link>
+      </Reveal>
+
       {/* Recent transactions */}
       <section className="mt-6">
         <Reveal>
@@ -308,6 +341,15 @@ async function DashboardContent({
           >
             <span className="flex items-center gap-2">
               <Layers aria-hidden className="size-4" /> Kategori ({s.categoryCount})
+            </span>
+            <ArrowRight aria-hidden className="size-4" />
+          </Link>
+          <Link
+            href="/aset"
+            className="flex min-h-11 items-center justify-between rounded-xl px-2 text-sm font-semibold text-fg transition hover:bg-surface-2"
+          >
+            <span className="flex items-center gap-2">
+              <Landmark aria-hidden className="size-4" /> Aset &amp; kekayaan bersih ({s.assetCount})
             </span>
             <ArrowRight aria-hidden className="size-4" />
           </Link>

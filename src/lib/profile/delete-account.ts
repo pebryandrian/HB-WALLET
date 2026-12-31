@@ -7,7 +7,7 @@
  *   `transactions.category_id` memakai ON DELETE SET NULL (bertabrakan dengan
  *   CHECK "non-transfer harus punya kategori"), jadi transaksi dihapus lebih
  *   dulu sebelum dompet & kategori.
- * - Budget, notifikasi, tujuan, utang, impor, langganan push, aturan berulang,
+ * - Budget, notifikasi, tujuan, utang, aset, impor, langganan push, aturan berulang,
  *   dompet, kategori, keanggotaan/undangan budget, lalu profil.
  * - Terakhir akun login di Supabase Auth (admin API). Semua langkah idempoten,
  *   jadi percobaan ulang setelah gagal di tengah tetap bisa menyelesaikan.
@@ -23,6 +23,7 @@ const USER_TABLES = [
   "notifications",
   "goals",
   "debts",
+  "assets",
   "imports",
   "push_subscriptions",
   "native_push_tokens",
@@ -59,7 +60,9 @@ export async function deleteAccountData({
 
   async function del(path: string): Promise<boolean> {
     const res = await fetchImpl(`${base}${path}`, { method: "DELETE", headers });
-    return res.ok;
+    // 404 = tabel opsional belum ada (migrasi belum diterapkan): tidak ada baris
+    // untuk dihapus, jadi anggap selesai supaya penghapusan akun tidak tersangkut.
+    return res.ok || res.status === 404;
   }
 
   try {

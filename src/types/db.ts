@@ -130,6 +130,21 @@ export type Debt = {
 export type ImportSource = "csv" | "ocr";
 export type ImportStatus = "pending" | "parsed" | "imported" | "failed";
 
+export type AssetKind = "property" | "vehicle" | "gold" | "investment" | "other";
+
+export type Asset = {
+  id: string;
+  user_id: string;
+  name: string;
+  kind: AssetKind;
+  /** Nilai sekarang (harga jual perkiraan), rupiah bulat. */
+  value: number;
+  note: string | null;
+  archived: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
 export type ImportRecord = {
   id: string;
   user_id: string;
@@ -323,6 +338,19 @@ export type Database = {
           id?: string;
         },
         Partial<Debt>
+      >;
+      assets: Table<
+        Asset,
+        {
+          user_id: string;
+          name: string;
+          kind: AssetKind;
+          value: number;
+          note?: string | null;
+          archived?: boolean;
+          id?: string;
+        },
+        Partial<Asset>
       >;
       budget_members: Table<
         BudgetMember,

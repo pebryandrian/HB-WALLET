@@ -13,8 +13,15 @@ import {
 import { computeBudgetsWithRollover } from "@/lib/finance/budget";
 import { getWalletsWithBalance } from "@/lib/data/finance";
 import { breakdownByCategory, summarize } from "@/lib/finance/analytics";
-import { isMissingDescriptionColumn } from "@/lib/errors";
-import type { TransactionType } from "@/types/db";
+import {
+  computeNetWorth,
+  normalizeAssetKind,
+  summarizeAssets,
+  type NetWorthSummary,
+} from "@/lib/finance/assets";
+import { summarizeDebts } from "@/lib/finance/debts";
+import { isMissingDescriptionColumn, isMissingMigrationObject } from "@/lib/errors";
+import type { DebtKind, TransactionType } from "@/types/db";
 
 type SB = Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>;
 
@@ -61,6 +68,9 @@ export interface DashboardSummary {
   expenseBreakdown: { categoryId: string | null; name: string; icon: string; amount: number; percent: number; count: number }[];
   prevExpense: number;
   prevIncome: number;
+  /** Ringkasan kekayaan bersih (dompet + aset + piutang − utang). */
+  netWorth: NetWorthSummary;
+  assetCount: number;
 }
 
 type Row = {
@@ -134,6 +144,22 @@ export async function getDashboardSummary(
     return first;
   };
 
+  type AssetLite = { kind: string; value: number | string; archived: boolean | null };
+  const assetsQuery = async (): Promise<{
+    data: AssetLite[] | null;
+    error: { message?: string } | null;
+  }> => {
+    const res = await supabase.from("assets").select("kind, value, archived").eq("user_id", userId);
+    if (res.error && isMissingMigrationObject(res.error)) {
+      // Migrasi 0015 belum diterapkan: anggap belum ada aset.
+      return { data: [], error: null };
+    }
+    return {
+      data: (res.data ?? null) as unknown as AssetLite[] | null,
+      error: res.error,
+    };
+  };
+
   const [
     { total, wallets },
     { data: budgetRow, error: budgetError },
@@ -141,6 +167,8 @@ export async function getDashboardSummary(
     { data: categoryRows, error: categoryError },
     { count: categoryCount, error: countError },
     txnResult,
+    assetsResult,
+    { data: debtRows, error: debtError },
   ] = await Promise.all([
     getWalletsWithBalance(supabase, userId),
     supabase
@@ -164,12 +192,16 @@ export async function getDashboardSummary(
       .eq("user_id", userId)
       .eq("archived", false),
     txnQuery(),
+    assetsQuery(),
+    supabase.from("debts").select("kind, amount, settled_at").eq("user_id", userId),
   ]);
 
   assertNoError(budgetError, "dashboard budget");
   assertNoError(prevBudgetError, "dashboard previous budget");
   assertNoError(categoryError, "dashboard categories");
   assertNoError(countError, "dashboard category count");
+  assertNoError(assetsResult.error, "dashboard assets");
+  assertNoError(debtError, "dashboard debts");
 
   const { data: txnRows, error: txnError } = txnResult;
   assertNoError(txnError, "dashboard transactions");
@@ -245,6 +277,30 @@ export async function getDashboardSummary(
     "expense",
   );
 
+  const assetSummary = summarizeAssets(
+    (assetsResult.data ?? []).map((a) => ({
+      kind: normalizeAssetKind(a.kind) ?? ("other" as const),
+      value: Number(a.value),
+      archived: Boolean(a.archived),
+    })),
+  );
+  const debtSummary = summarizeDebts(
+    ((debtRows ?? []) as { kind: DebtKind; amount: number | string; settled_at: string | null }[]).map(
+      (d) => ({
+        kind: d.kind,
+        amount: Number(d.amount),
+        due_date: null,
+        settled_at: d.settled_at,
+      }),
+    ),
+  );
+  const netWorth = computeNetWorth({
+    walletTotal: total,
+    assetsTotal: assetSummary.total,
+    receivableOpen: debtSummary.receivableOpen,
+    debtOpen: debtSummary.debtOpen,
+  });
+
   return {
     name: profile?.full_name ?? "kamu",
     totalBalance: total,
@@ -274,5 +330,7 @@ export async function getDashboardSummary(
     })),
     prevExpense: previousSummary.expense,
     prevIncome: previousSummary.income,
+    netWorth,
+    assetCount: assetSummary.count,
   };
 }

@@ -8,6 +8,8 @@ export interface FakeDbOptions {
   missingDescriptionColumn?: boolean;
   /** Simulate a database before migration 0014 (no categories.bucket column). */
   missingBucketColumn?: boolean;
+  /** Simulate a database before migration 0015 (no assets table). */
+  missingAssetsTable?: boolean;
   /**
    * Handler RPC palsu per nama fungsi. Fungsi yang tidak terdaftar atau tidak
    * disediakan akan gagal seperti PostgREST saat migrasinya belum diterapkan.
@@ -53,6 +55,7 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}, options:
   const errors = [...(options.errors ?? [])];
   const missingDescriptionColumn = Boolean(options.missingDescriptionColumn);
   const missingBucketColumn = Boolean(options.missingBucketColumn);
+  const missingAssetsTable = Boolean(options.missingAssetsTable);
   const rpcHandlers = options.rpc ?? {};
   let idCounter = 0;
 
@@ -83,6 +86,14 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}, options:
         ((state.op === "insert" || state.op === "update") && state.payload !== null && "description" in state.payload))
     ) {
       return { data: null, error: MISSING_DESCRIPTION_ERROR, count: null };
+    }
+
+    if (missingAssetsTable && name === "assets") {
+      return {
+        data: null,
+        error: { code: "42P01", message: 'relation "public.assets" does not exist' },
+        count: null,
+      };
     }
 
     if (
@@ -266,6 +277,7 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}, options:
 }
 
 function pick(row: Row, cols: string): Row {
+  if (cols.trim() === "*") return { ...row };
   const names = cols.split(",").map((c) => c.trim()).filter(Boolean);
   const out: Row = {};
   for (const n of names) out[n] = row[n] ?? null;

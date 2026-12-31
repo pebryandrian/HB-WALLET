@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { TransactionType } from "@/types/db";
-import { MAX_AMOUNT, budgetSchema, isRealISODate, isValidMonthStart, transactionSchema } from "@/lib/validation";
+import { MAX_AMOUNT, assetSchema, budgetSchema, isRealISODate, isValidMonthStart, transactionSchema } from "@/lib/validation";
 
 const walletId = "11111111-1111-4111-8111-111111111111";
 const categoryId = "22222222-2222-4222-8222-222222222222";
@@ -40,6 +40,18 @@ describe("month and date guards", () => {
   it("budgetSchema rejects month 13", () => {
     const res = budgetSchema.safeParse({ category_id: null, month: "2026-13-01", amount: 100_000, rollover: false });
     expect(res.success).toBe(false);
+  });
+
+  it("assetSchema validates name, kind, value, and note", () => {
+    expect(assetSchema.safeParse({ name: "Rumah", kind: "property", value: 500_000_000 }).success).toBe(true);
+    expect(assetSchema.safeParse({ name: "  Emas  ", kind: "gold", value: 1_000_000, note: "  Antam " }).success).toBe(true);
+    expect(assetSchema.safeParse({ name: "", kind: "gold", value: 1_000_000 }).success).toBe(false);
+    expect(assetSchema.safeParse({ name: "X", kind: "crypto", value: 1_000_000 }).success).toBe(false);
+    expect(assetSchema.safeParse({ name: "X", kind: "other", value: 0 }).success).toBe(false);
+    expect(assetSchema.safeParse({ name: "X", kind: "other", value: -5 }).success).toBe(false);
+    expect(assetSchema.safeParse({ name: "X", kind: "other", value: 10.5 }).success).toBe(false);
+    expect(assetSchema.safeParse({ name: "X", kind: "other", value: MAX_AMOUNT + 1 }).success).toBe(false);
+    expect(assetSchema.safeParse({ name: "X", kind: "other", value: 1000, note: "a".repeat(201) }).success).toBe(false);
   });
 });
 

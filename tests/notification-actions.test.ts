@@ -267,10 +267,18 @@ describe("notification actions", () => {
     const tables = baseTables();
     tables.notifications = [];
     const fake = setup(tables);
-    const res = await refreshNotifications();
-    expect(res?.ok).toBe(true);
-    expect(res?.message).toContain("2 notifikasi baru");
-    expect(fake.tables.notifications).toHaveLength(2);
+    // Kunci waktu supaya pengingat tagihan rutin (next_run 2026-12-29) tetap
+    // masuk jendela pengingat apa pun tanggal sistem saat tes dijalankan.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-27T10:00:00.000Z"));
+    try {
+      const res = await refreshNotifications();
+      expect(res?.ok).toBe(true);
+      expect(res?.message).toContain("2 notifikasi baru");
+      expect(fake.tables.notifications).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
