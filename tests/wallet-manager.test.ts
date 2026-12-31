@@ -142,13 +142,46 @@ describe("WalletManager form", () => {
     expect(faces[0].querySelector("button")).toBeNull();
   });
 
-  it("preselects the current type when editing a wallet", () => {
+  it("links each ATM card face to the wallet detail page and applies a manual card colour", () => {
+    const colored = [
+      { ...WALLETS[0], color: "#ffd233" },
+      WALLETS[1],
+    ];
+    const { container } = render(h(WalletManager, { wallets: colored }));
+    const faces = container.querySelectorAll(".hb-atm-card");
+    expect(faces).toHaveLength(2);
+
+    const link = faces[0].closest("a") as HTMLAnchorElement | null;
+    expect(link?.getAttribute("href")).toBe(`/dompet/${WALLETS[0].id}`);
+    expect(link?.getAttribute("aria-label")).toBe("Buka detail dompet BCA");
+    expect(faces[0].getAttribute("style")).toContain("rgb(255, 210, 51)");
+    expect(faces[1].getAttribute("style")).toBeNull();
+  });
+
+  it("lets the form pick a card colour swatch (or automatic) and submits it in a hidden field", () => {
     render(h(WalletManager, { wallets: WALLETS }));
+    const form = openCreateForm();
+    const colorInput = () => form.querySelector('input[type="hidden"][name="color"]') as HTMLInputElement;
+    expect(colorInput().value).toBe("");
+    expect(form.querySelector('button[aria-pressed="true"]')?.textContent).toBe("Otomatis");
+
+    fireEvent.click(within(form).getByRole("button", { name: "Warna Kuning" }));
+    expect(colorInput().value).toBe("#ffd233");
+    expect(within(form).getByRole("button", { name: "Warna Kuning" }).getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(within(form).getByRole("button", { name: "Otomatis" }));
+    expect(colorInput().value).toBe("");
+  });
+
+  it("preselects the current type when editing a wallet", () => {
+    render(h(WalletManager, { wallets: [{ ...WALLETS[0], color: "#8ce99a" }, WALLETS[1]] }));
     fireEvent.click(screen.getAllByRole("button", { name: "Ubah" })[0]);
 
     const editForm = screen.getByRole("button", { name: "Simpan perubahan" }).closest("form") as HTMLElement;
     const hiddenType = editForm.querySelector('input[type="hidden"][name="type"]') as HTMLInputElement;
     expect(hiddenType.value).toBe("bank");
+    const hiddenColor = editForm.querySelector('input[type="hidden"][name="color"]') as HTMLInputElement;
+    expect(hiddenColor.value).toBe("#8ce99a");
     expect(within(editForm).getByRole("button", { name: "Jenis" }).textContent).toContain(
       "Rekening Bank",
     );

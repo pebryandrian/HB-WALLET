@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import type { WalletType } from "@/types/db";
 
 export const WALLET_TYPE_LABEL: Record<WalletType, string> = {
@@ -39,6 +41,34 @@ export const WALLET_CARD_GRADIENT: Record<WalletType, string> = {
   credit_card: "bg-gradient-to-br from-[#ffe9a8] via-[#ffd233] to-[#ffb067]",
   paylater: "bg-gradient-to-br from-[#e6dcff] via-[#c7b3ff] to-[#a78bfa]",
 };
+
+/** Pilihan warna kartu manual di form dompet (semua cukup terang untuk teks tinta). */
+export const WALLET_CARD_COLORS: readonly { name: string; value: string }[] = [
+  { name: "Biru", value: "#8fd3ff" },
+  { name: "Hijau", value: "#8ce99a" },
+  { name: "Pink", value: "#ffa3c2" },
+  { name: "Kuning", value: "#ffd233" },
+  { name: "Ungu", value: "#c7b3ff" },
+  { name: "Oranye", value: "#ffb067" },
+];
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+export function isValidCardColor(color: string | null | undefined): color is string {
+  return typeof color === "string" && HEX_COLOR.test(color);
+}
+
+/**
+ * Gaya gradasi kartu untuk warna manual (`wallets.color`). Null/tidak valid
+ * mengembalikan undefined supaya gradasi bawaan jenis dompet yang dipakai.
+ */
+export function walletCardStyle(color: string | null | undefined): CSSProperties | undefined {
+  if (!isValidCardColor(color)) return undefined;
+  return {
+    backgroundColor: color,
+    backgroundImage: `linear-gradient(135deg, color-mix(in srgb, ${color} 55%, #ffffff) 0%, ${color} 55%, color-mix(in srgb, ${color} 82%, #111111) 100%)`,
+  };
+}
 
 export function isLiability(type: WalletType): boolean {
   return LIABILITY_TYPES.includes(type);

@@ -22,7 +22,7 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | Autentikasi | Email + password, Google OAuth, lupa password |
 | Sesi server | `getCurrentUser()` dengan `await connection()` |
 | Logika keuangan | Saldo, budget, sisa harian, periode gajian — **teruji unit** |
-| **Dompet** | CRUD + arsip, saldo dihitung otomatis, dukung saldo minus; tiap dompet tampil sebagai **kartu ala ATM** (gradasi per jenis, chip, ikon contactless, nomor kartu tersamar, saldo besar) dengan tombol aksi di bawah kartu |
+| **Dompet** | CRUD + arsip, saldo dihitung otomatis, dukung saldo minus; tiap dompet tampil sebagai **kartu ala ATM** (gradasi per jenis atau **warna kartu manual** via palet/warna lain di form, chip, ikon contactless, nomor kartu tersamar, saldo besar); **tap kartu** membuka `/dompet/[id]` berisi kartu, ringkasan pemasukan/pengeluaran/transfer masuk-keluar, dan riwayat transaksi dompet itu + tombol Catat yang langsung memilih dompet tersebut |
 | **Kategori** | CRUD + arsip, pemilih ikon, pisah pengeluaran/pemasukan, kelompok 50/30/20 (Kebutuhan/Keinginan/Tabungan) |
 | **Onboarding** | Wizard 3 langkah: dompet → kategori → budget |
 | **Transaksi** | Catat/ubah/detail, riwayat + cari + filter, soft delete + undo |
@@ -393,6 +393,7 @@ tests/app-lock.test.ts            # kunci aplikasi PIN: hash PBKDF2, buka/kunci,
 tests/print-button.test.ts        # tombol cetak laporan memanggil window.print + atribut anti-cetak
 tests/security-headers.test.ts    # header keamanan global: CSP, Permissions-Policy, COOP, baseline
 tests/backup.test.ts              # ekspor & pulihkan backup JSON: isolasi pengguna, pemetaan ulang ID, validasi
+tests/wallet-detail.test.ts       # ringkasan arus dompet + warna kartu manual (validasi hex & gradasi)
 tests/privacy.test.ts             # mode privasi: toggle, persistensi, masking nominal & teks notifikasi
 tests/assets.test.ts             # ringkasan aset + rumus kekayaan bersih (dompet + aset + piutang − utang)
 tests/assets-actions.test.ts     # CRUD aset, isolasi pengguna, loader /aset & Beranda, fallback migrasi 0015
@@ -661,7 +662,8 @@ tidak bergantung pada zona waktu mesin.
 30. ~~**Privasi notifikasi & kunci PIN** — preferensi "Sembunyikan nominal di notifikasi" (default aktif), jeda 30 detik setelah 5× PIN salah~~ ✅ selesai
 31. ~~**Keamanan HTTP** — CSP, Permissions-Policy, COOP, HSTS di `next.config.ts`~~ ✅ selesai
 32. ~~**Cadangan & pulihkan JSON** — unduh `/api/backup`, pulihkan dari file dengan konfirmasi & pemetaan ulang ID~~ ✅ selesai
-33. **Langkah berikutnya** — setoran otomatis tujuan tabungan bulanan (butuh migrasi kecil), antrean offline edit/hapus, atau rilis Play Store saat biaya tersedia
+33. ~~**Detail dompet & warna kartu manual** — tap kartu ATM membuka `/dompet/[id]` (ringkasan arus + transaksi dompet, Catat dengan `?wallet=`), palet warna kartu + color picker di form dompet~~ ✅ selesai
+34. **Langkah berikutnya** — setoran otomatis tujuan tabungan bulanan (butuh migrasi kecil), antrean offline edit/hapus, atau rilis Play Store saat biaya tersedia
 
 Semua tabel di skema dan fitur inti sudah lengkap; sisa pekerjaan bersifat distribusi & uji
 perangkat.

@@ -12,7 +12,7 @@ export const metadata = { title: "Catat transaksi" };
 export default function NewTransactionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string }>;
+  searchParams: Promise<{ type?: string; wallet?: string }>;
 }) {
   return (
     <div>
@@ -27,9 +27,9 @@ export default function NewTransactionPage({
 async function NewTransactionContent({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string }>;
+  searchParams: Promise<{ type?: string; wallet?: string }>;
 }) {
-  const { type } = await searchParams;
+  const { type, wallet: walletParam } = await searchParams;
   const { supabase, user } = await getCurrentUser();
   if (!user) redirect("/masuk");
 
@@ -39,6 +39,10 @@ async function NewTransactionContent({
     getActiveCategories(supabase, user.id),
     getActiveWallets(supabase, user.id),
   ]);
+
+  // Dompet awal: dari tautan detail dompet (`?wallet=`) bila valid & aktif.
+  const initialWalletId =
+    wallets.find((w) => w.id === walletParam)?.id ?? wallets[0]?.id ?? "";
 
   return (
     <TransactionForm
@@ -50,7 +54,7 @@ async function NewTransactionContent({
       userId={user.id}
       initial={{
         type: initialType,
-        wallet_id: wallets[0]?.id ?? "",
+        wallet_id: initialWalletId,
         to_wallet_id: null,
         category_id: null,
         amount: 0,

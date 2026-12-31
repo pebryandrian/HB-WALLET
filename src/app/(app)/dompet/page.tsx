@@ -36,6 +36,7 @@ async function WalletContent() {
     initial_balance: w.initial_balance,
     archived: w.archived,
     balance: balances.get(w.id) ?? 0,
+    color: w.color,
   }));
 
   return (
