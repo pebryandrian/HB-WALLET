@@ -65,7 +65,8 @@ describe("AssetsManager", () => {
     expect(screen.getByText("Rp4.000.000")).toBeTruthy();
     // Muncul di kotak rincian aset dan di kartu aset "Rumah".
     expect(screen.getAllByText("Rp500.000.000").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("−Rp100.000.000")).toBeTruthy();
+    expect(screen.getAllByText("−").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Rp100.000.000")).toBeTruthy();
     expect(screen.getByText("Rumah")).toBeTruthy();
     expect(screen.getByText(/Rumah tinggal/)).toBeTruthy();
     expect(screen.getByText(/Aset diarsipkan \(1\)/)).toBeTruthy();
@@ -96,6 +97,7 @@ describe("AssetsManager", () => {
     expect(screen.queryByRole("button", { name: "+ Tambah aset" })).toBeNull();
     expect(screen.queryByText("Rumah")).toBeNull();
     // Net worth sementara tetap dihitung dari dompet + piutang − utang.
-    expect(screen.getByText("−Rp94.000.000")).toBeTruthy();
+    expect(screen.getAllByText("−").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Rp94.000.000")).toBeTruthy();
   });
 });

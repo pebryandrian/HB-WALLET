@@ -485,3 +485,11 @@ html.hb-launch-skip [data-app-launch] {
     transform: scale(1.07);
   }
 }
+
+/* Mode privasi: skrip inline di <head> memasang data-privacy="on" sebelum
+   paint. Sembunyikan nominal asli yang dirender server sampai React menggantinya
+   dengan teks tersamar, supaya angka tidak berkedip saat muat ulang. */
+html[data-privacy="on"] .hb-money-real {
+  color: transparent !important;
+  text-shadow: none !important;
+}

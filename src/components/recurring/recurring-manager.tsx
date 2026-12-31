@@ -20,9 +20,9 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { OptionPicker } from "@/components/ui/option-picker";
+import { Money } from "@/components/privacy/privacy-provider";
 import { renderIcon } from "@/lib/icons";
 import { cn } from "@/lib/cn";
-import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
 import {
   FREQUENCY_HINT,
@@ -419,7 +419,7 @@ function RuleCard({
             ) : null}
           </div>
           <p className="tabular mt-1 text-sm font-bold text-fg">
-            {formatRupiah(rule.template.amount)}
+            <Money amount={rule.template.amount} />
           </p>
           <p className="mt-1 truncate text-xs text-muted">
             {wallet?.name ?? "Dompet"}

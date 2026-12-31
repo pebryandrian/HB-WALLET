@@ -5,11 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Pencil, Trash2, Undo2 } from "lucide-react";
 
+import { Money } from "@/components/privacy/privacy-provider";
 import { enterDelay } from "@/components/motion/reveal";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/cn";
-import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
 import { renderIcon } from "@/lib/icons";
 import { deleteTransaction, restoreTransaction } from "@/lib/transactions/actions";
@@ -35,12 +35,7 @@ export function TransactionDetail({ transaction }: { transaction: TransactionLis
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const signed =
-    transaction.type === "income"
-      ? `+${formatRupiah(transaction.amount)}`
-      : transaction.type === "expense"
-        ? `−${formatRupiah(transaction.amount)}`
-        : formatRupiah(transaction.amount);
+  const signed = <Money amount={transaction.amount} signed={transaction.type} />;
 
   function handleDelete() {
     setError(null);
@@ -248,7 +243,7 @@ export function TransactionDetail({ transaction }: { transaction: TransactionLis
         title="Hapus transaksi ini?"
         description={
           <>
-            <span className="font-semibold text-fg">{transaction.description}</span> ({formatRupiah(transaction.amount)})
+            <span className="font-semibold text-fg">{transaction.description}</span> (<Money amount={transaction.amount} />)
             akan dihapus dari riwayat. Kamu bisa mengurungkannya setelah dihapus.
           </>
         }

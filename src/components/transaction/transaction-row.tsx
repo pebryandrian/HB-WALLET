@@ -2,20 +2,13 @@
 
 import Link from "next/link";
 
+import { Money } from "@/components/privacy/privacy-provider";
 import { cn } from "@/lib/cn";
-import { formatRupiah } from "@/lib/finance/format";
 import { renderIcon } from "@/lib/icons";
 import type { DashboardRecentItem } from "@/lib/data/dashboard";
 
 /** Compact transaction row used on the dashboard (rendered inside a list item wrapper). */
 export function TransactionRow({ transaction }: { transaction: DashboardRecentItem }) {
-  const signed =
-    transaction.type === "income"
-      ? `+${formatRupiah(transaction.amount)}`
-      : transaction.type === "expense"
-        ? `−${formatRupiah(transaction.amount)}`
-        : formatRupiah(transaction.amount);
-
   return (
     <Link
       href={`/transaksi/${transaction.id}`}
@@ -48,7 +41,7 @@ export function TransactionRow({ transaction }: { transaction: DashboardRecentIt
               : "text-fg",
         )}
       >
-        {signed}
+        <Money amount={transaction.amount} signed={transaction.type} />
       </span>
     </Link>
   );

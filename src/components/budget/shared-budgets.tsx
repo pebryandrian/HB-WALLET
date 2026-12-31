@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Eye, Pencil, Settings2, Share2, Trash2 } from "lucide-react";
 
+import { BudgetStatusText } from "@/components/budget/budget-status-text";
+import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { MoneyInput } from "@/components/ui/money-input";
 import { ProgressBar } from "@/components/ui/progress";
 import { cn } from "@/lib/cn";
-import { budgetStatusLine } from "@/lib/finance/budget";
-import { formatRupiah } from "@/lib/finance/format";
 import { renderIcon } from "@/lib/icons";
 import type { SharedBudgetItem, SharedBudgetModel } from "@/lib/finance/sharing";
 import type { SharedBudgetView } from "@/lib/data/budget-sharing";
@@ -173,7 +173,7 @@ function SharedCategoryRow({
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold text-fg">{item.name}</p>
           <p className="tabular mt-0.5 text-xs font-medium text-muted">
-            {formatRupiah(item.spent)} dari {formatRupiah(item.effective)}
+            <Money amount={item.spent} /> dari <Money amount={item.effective} />
           </p>
         </div>
         <span
@@ -197,7 +197,7 @@ function SharedCategoryRow({
           item.status === "lewat" ? "text-danger" : item.status === "waspada" ? "text-warning" : "text-muted",
         )}
       >
-        {budgetStatusLine(item.remaining, item.ratio)}
+        <BudgetStatusText remaining={item.remaining} ratio={item.ratio} />
       </p>
 
       {editable ? (
@@ -265,10 +265,11 @@ function SharedTotal({ model, view, editable }: { model: SharedBudgetModel; view
         </span>
       </div>
       <p className="tabular mt-2 font-display text-2xl font-bold text-fg">
-        {formatRupiah(total.effective)}
+        <Money amount={total.effective} />
       </p>
       <p className="mt-1 text-xs font-medium text-muted">
-        Terpakai {formatRupiah(total.spent)} · {budgetStatusLine(total.remaining, total.ratio)}
+        Terpakai <Money amount={total.spent} /> ·{" "}
+        <BudgetStatusText remaining={total.remaining} ratio={total.ratio} />
       </p>
       <ProgressBar
         value={Math.min(100, Math.round(total.ratio * 100))}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 
 import { NotificationBell } from "@/components/notifications/notification-bell";
+import { PrivacyQuickToggle } from "@/components/privacy/privacy-quick-toggle";
 import { ThemeQuickToggle } from "@/components/theme/theme-quick-toggle";
 
 /**
@@ -38,6 +39,7 @@ export function PageHeader({
         {subtitle ? <p className="mt-1.5 text-sm text-muted">{subtitle}</p> : null}
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-2 self-start">
+        <PrivacyQuickToggle />
         <ThemeQuickToggle />
         <NotificationBell />
         {action}

@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { Money } from "@/components/privacy/privacy-provider";
 import { WalletManager } from "@/components/wallet/wallet-manager";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getWalletsWithBalance } from "@/lib/data/finance";
-import { formatRupiah } from "@/lib/finance/format";
 
 export const metadata = { title: "Dompet" };
 
@@ -43,7 +43,7 @@ async function WalletContent() {
       <section className="mb-6 rounded-card border-2 border-ink bg-accent p-6 shadow-ink-lg">
         <p className="text-xs font-bold tracking-wide text-ink/70 uppercase">Total saldo</p>
         <p className="tabular mt-2 font-display text-4xl font-bold text-ink">
-          {formatRupiah(total)}
+          <Money amount={total} />
         </p>
         <p className="mt-2 text-xs font-medium text-ink/75">
           {rows.filter((r) => !r.archived).length} dompet aktif · saldo dihitung otomatis dari

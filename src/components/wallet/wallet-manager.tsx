@@ -3,13 +3,13 @@
 import { useActionState, useState, useTransition } from "react";
 import { Archive, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 
+import { Money } from "@/components/privacy/privacy-provider";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion/reveal";
 import { Button } from "@/components/ui/button";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
 import { Field, Input } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { WalletTypePicker } from "@/components/wallet/wallet-type-picker";
-import { formatRupiah } from "@/lib/finance/format";
 import {
   createWallet,
   deleteWallet,
@@ -159,7 +159,7 @@ function WalletCard({ wallet, index }: { wallet: WalletRow; index?: number }) {
             wallet.balance < 0 ? "text-danger" : "text-fg",
           )}
         >
-          {formatRupiah(wallet.balance)}
+          <Money amount={wallet.balance} />
           {liability && wallet.balance < 0 ? (
             <span className="block text-[10px] font-normal text-muted">utang</span>
           ) : null}

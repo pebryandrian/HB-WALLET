@@ -3,13 +3,13 @@ import Link from "next/link";
 import { ArrowRight, Landmark, Layers, Plus, Wallet } from "lucide-react";
 
 import { ProgressBar } from "@/components/ui/progress";
+import { Money } from "@/components/privacy/privacy-provider";
 import { TransactionRow } from "@/components/transaction/transaction-row";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion/reveal";
 import { DashboardSkeleton } from "@/components/layout/page-skeleton";
 import { DashboardHeader } from "./dashboard-header";
 import { getCurrentUser, getViewerProfile } from "@/lib/auth/session";
 import { getDashboardSummary } from "@/lib/data/dashboard";
-import { formatRupiah } from "@/lib/finance/format";
 import { cn } from "@/lib/cn";
 import { renderIcon } from "@/lib/icons";
 import {
@@ -91,18 +91,24 @@ async function DashboardContent({
               s.totalBalance < 0 ? "text-block-danger" : "text-ink",
             )}
           >
-            {formatRupiah(s.totalBalance)}
+            <Money amount={s.totalBalance} />
           </p>
           <p className="mt-3 max-w-[34ch] text-sm font-medium text-ink/80">
             {s.hasBudget ? (
               isCurrentMonth ? (
                 s.remaining < 0 ? (
-                  `Budget ${s.periodLabelText} sudah lewat ${formatRupiah(-s.remaining)}.`
+                  <>
+                    Budget {s.periodLabelText} sudah lewat <Money amount={-s.remaining} />.
+                  </>
                 ) : (
-                  `Sisa ${formatRupiah(s.remaining)} sampai ${s.periodRangeText}.`
+                  <>
+                    Sisa <Money amount={s.remaining} /> sampai {s.periodRangeText}.
+                  </>
                 )
               ) : (
-                `Sisa budget ${s.periodLabelText}: ${formatRupiah(s.remaining)}.`
+                <>
+                  Sisa budget {s.periodLabelText}: <Money amount={s.remaining} />.
+                </>
               )
             ) : (
               "Atur budget periode ini supaya HB Wallet bisa hitung jatah harianmu."
@@ -155,13 +161,13 @@ async function DashboardContent({
         <StaggerItem className="rounded-card border-2 border-ink bg-block-green p-5 text-ink shadow-ink">
           <p className="text-xs font-bold tracking-wide text-ink/70 uppercase">Pemasukan</p>
           <p className="tabular mt-2 font-display text-lg font-bold text-ink">
-            {formatRupiah(s.incomeThisPeriod)}
+            <Money amount={s.incomeThisPeriod} />
           </p>
         </StaggerItem>
         <StaggerItem className="rounded-card border-2 border-ink bg-block-pink p-5 text-ink shadow-ink">
           <p className="text-xs font-bold tracking-wide text-ink/70 uppercase">Pengeluaran</p>
           <p className="tabular mt-2 font-display text-lg font-bold text-ink">
-            {formatRupiah(s.spentThisPeriod)}
+            <Money amount={s.spentThisPeriod} />
           </p>
         </StaggerItem>
       </Stagger>
@@ -212,13 +218,13 @@ async function DashboardContent({
             ) : null}
           </div>
           <p className="tabular mt-2 font-display text-xl font-bold text-fg">
-            {s.budgetTotal ? formatRupiah(s.budgetTotal - s.spentThisPeriod) : "Belum diatur"}
+            {s.budgetTotal ? <Money amount={s.budgetTotal - s.spentThisPeriod} /> : "Belum diatur"}
           </p>
           {s.budgetTotal ? (
             <>
               <ProgressBar value={budgetRatio} status={budgetStatus} className="mt-3" label="Pemakaian budget" />
               <p className="mt-2 text-[11px] font-medium text-muted">
-                {formatRupiah(s.spentThisPeriod)} dari {formatRupiah(s.budgetTotal)}
+                <Money amount={s.spentThisPeriod} /> dari <Money amount={s.budgetTotal} />
               </p>
             </>
           ) : (
@@ -245,12 +251,12 @@ async function DashboardContent({
               s.netWorth.netWorth < 0 ? "text-negative" : "text-fg",
             )}
           >
-            {formatRupiah(s.netWorth.netWorth)}
+            <Money amount={s.netWorth.netWorth} />
           </p>
           <p className="mt-1.5 text-[11px] font-medium text-muted">
-            Dompet {formatRupiah(s.netWorth.walletTotal)} · Aset{" "}
-            {formatRupiah(s.netWorth.assetsTotal)} · Piutang{" "}
-            {formatRupiah(s.netWorth.receivableOpen)} · Utang {formatRupiah(s.netWorth.debtOpen)}
+            Dompet <Money amount={s.netWorth.walletTotal} /> · Aset{" "}
+            <Money amount={s.netWorth.assetsTotal} /> · Piutang{" "}
+            <Money amount={s.netWorth.receivableOpen} /> · Utang <Money amount={s.netWorth.debtOpen} />
           </p>
           {s.assetCount === 0 ? (
             <span className="mt-1.5 block text-[11px] font-medium text-muted">
@@ -306,7 +312,7 @@ async function DashboardContent({
                     <span className="truncate font-semibold text-fg">{item.name}</span>
                   </span>
                   <span className="tabular shrink-0 text-right text-xs text-muted">
-                    <span className="block font-bold text-fg">{formatRupiah(item.amount)}</span>
+                    <span className="block font-bold text-fg"><Money amount={item.amount} /></span>
                     {item.percent}%
                   </span>
                 </div>

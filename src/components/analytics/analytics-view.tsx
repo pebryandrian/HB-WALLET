@@ -4,8 +4,8 @@ import { useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
+import { Money } from "@/components/privacy/privacy-provider";
 import { cn } from "@/lib/cn";
-import { formatRupiah } from "@/lib/finance/format";
 import {
   STATS_PERIODS,
   STATS_PERIOD_LABEL,
@@ -260,22 +260,27 @@ export function AnalyticsView({
             {/* Summary strip */}
             <section className="grid grid-cols-2 gap-3.5">
               {[
-                { label: "Pemasukan", value: formatRupiah(summary.income), block: "bg-block-green", className: "text-ink" },
-                { label: "Pengeluaran", value: formatRupiah(summary.expense), block: "bg-block-pink", className: "text-ink" },
+                { label: "Pemasukan", node: <Money amount={summary.income} />, block: "bg-block-green", className: "text-ink" },
+                { label: "Pengeluaran", node: <Money amount={summary.expense} />, block: "bg-block-pink", className: "text-ink" },
                 {
                   label: "Selisih",
-                  value: `${summary.net > 0 ? "+" : summary.net < 0 ? "−" : ""}${formatRupiah(Math.abs(summary.net))}`,
+                  node: (
+                    <Money
+                      amount={summary.net}
+                      signed={summary.net > 0 ? "income" : "neutral"}
+                    />
+                  ),
                   block: "bg-block-blue",
                   className: summary.net < 0 ? "text-block-danger" : "text-ink",
                 },
-                { label: "Rata-rata transaksi", value: formatRupiah(summary.average), block: "bg-accent", className: "text-ink" },
+                { label: "Rata-rata transaksi", node: <Money amount={summary.average} />, block: "bg-accent", className: "text-ink" },
               ].map((item) => (
                 <div
                   key={item.label}
                   className={cn("rounded-card border-2 border-ink p-5 shadow-ink", item.block)}
                 >
                   <p className="text-xs font-bold tracking-wide text-ink/70 uppercase">{item.label}</p>
-                  <p className={cn("tabular mt-2 font-display text-lg font-bold", item.className)}>{item.value}</p>
+                  <p className={cn("tabular mt-2 font-display text-lg font-bold", item.className)}>{item.node}</p>
                 </div>
               ))}
             </section>
@@ -297,7 +302,7 @@ export function AnalyticsView({
                 <div className="flex items-center justify-between gap-2">
                   <dt className="font-medium text-muted">Pemasukan</dt>
                   <dd className="text-right">
-                    <span className="tabular font-semibold text-fg">{formatRupiah(previousSummary.income)}</span>
+                    <span className="tabular font-semibold text-fg"><Money amount={previousSummary.income} /></span>
                     <span
                       className={cn(
                         "ml-2 text-xs font-bold",
@@ -313,7 +318,7 @@ export function AnalyticsView({
                 <div className="flex items-center justify-between gap-2">
                   <dt className="font-medium text-muted">Pengeluaran</dt>
                   <dd className="text-right">
-                    <span className="tabular font-semibold text-fg">{formatRupiah(previousSummary.expense)}</span>
+                    <span className="tabular font-semibold text-fg"><Money amount={previousSummary.expense} /></span>
                     <span
                       className={cn(
                         "ml-2 text-xs font-bold",
@@ -346,7 +351,7 @@ export function AnalyticsView({
                           <span className="truncate font-semibold text-fg">{item.name}</span>
                         </span>
                         <span className="tabular shrink-0 text-right text-xs text-muted">
-                          <span className="block font-bold text-fg">{formatRupiah(item.amount)}</span>
+                          <span className="block font-bold text-fg"><Money amount={item.amount} /></span>
                           {item.percent}%
                         </span>
                       </div>
@@ -366,8 +371,8 @@ export function AnalyticsView({
             <section className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">
               <h2 className="font-display text-base font-bold text-fg">Statistik transaksi</h2>
               <p className="mt-3 text-sm font-medium text-muted">
-                {summary.count} transaksi · rata-rata {formatRupiah(summary.average)} · terbesar{" "}
-                {formatRupiah(summary.largest)}
+                {summary.count} transaksi · rata-rata <Money amount={summary.average} /> · terbesar{" "}
+                <Money amount={summary.largest} />
               </p>
             </section>
           </div>

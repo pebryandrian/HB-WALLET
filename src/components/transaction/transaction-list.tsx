@@ -5,13 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 
+import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Input } from "@/components/ui/field";
 import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs";
 import { cn } from "@/lib/cn";
-import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
 import {
   activeFilterCount,
@@ -398,18 +398,14 @@ export function TransactionList({
                     group.net > 0 ? "text-positive" : group.net < 0 ? "text-negative" : "text-muted",
                   )}
                 >
-                  {group.net > 0 ? "+" : ""}
-                  {formatRupiah(group.net)}
+                  <Money amount={group.net} />
                 </span>
               </div>
               <ul className="divide-y-2 divide-border overflow-hidden rounded-card border-2 border-border bg-surface shadow-nb">
                 {group.items.map((t) => {
-                  const signed =
-                    t.type === "income"
-                      ? `+${formatRupiah(t.amount)}`
-                      : t.type === "expense"
-                        ? `−${formatRupiah(t.amount)}`
-                        : formatRupiah(t.amount);
+                  const signed = (
+                    <Money amount={t.amount} signed={t.type} />
+                  );
                   return (
                     <li
                       key={t.id}
@@ -431,7 +427,7 @@ export function TransactionList({
                       <Link
                         href={`/transaksi/${t.id}`}
                         className="min-w-0 flex-1 rounded-lg py-1"
-                        aria-label={`${t.type === "income" ? "Pemasukan" : t.type === "expense" ? "Pengeluaran" : "Transfer"}: ${t.description}, ${signed}`}
+                        aria-label={`${t.type === "income" ? "Pemasukan" : t.type === "expense" ? "Pengeluaran" : "Transfer"}: ${t.description}`}
                       >
                         <span className="block truncate text-sm font-medium text-fg">{t.description}</span>
                         <span className="mt-0.5 block truncate text-xs text-muted">
@@ -484,7 +480,7 @@ export function TransactionList({
         description={
           deleteTarget ? (
             <>
-              <span className="font-medium text-fg">{deleteTarget.description}</span> ({formatRupiah(deleteTarget.amount)})
+              <span className="font-medium text-fg">{deleteTarget.description}</span> (<Money amount={deleteTarget.amount} />)
               akan dihapus dari riwayat. Kamu bisa mengurungkannya lewat tombol &quot;Urungkan&quot; setelah dihapus.
             </>
           ) : null

@@ -8,6 +8,7 @@ import { NativeAppUpdate } from "@/components/native/native-app-update";
 import { NativeBackButton } from "@/components/native/native-back-button";
 import { NativeDeepLinks } from "@/components/native/native-deep-links";
 import { ThemeProvider } from "@/components/theme/theme-provider";
+import { PRIVACY_SCRIPT } from "@/lib/privacy";
 
 import "./globals.css";
 
@@ -60,6 +61,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         {/* Tandai muat ulang cepat agar splash tidak tampil dua kali. */}
         <script dangerouslySetInnerHTML={{ __html: LAUNCH_SCRIPT }} />
+        {/* Terapkan mode privasi sebelum paint pertama agar nominal tidak berkedip. */}
+        <script dangerouslySetInnerHTML={{ __html: PRIVACY_SCRIPT }} />
       </head>
       <body className="min-h-dvh antialiased">
         <ThemeProvider>

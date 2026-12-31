@@ -11,7 +11,9 @@ import {
   YAxis,
 } from "recharts";
 
+import { usePrivacyMode } from "@/components/privacy/privacy-provider";
 import { formatRupiah } from "@/lib/finance/format";
+import { HIDDEN_MONEY } from "@/lib/privacy";
 
 export type IncomeExpensePoint = { label: string; income: number; expense: number };
 
@@ -21,6 +23,7 @@ export type IncomeExpensePoint = { label: string; income: number; expense: numbe
  * (~400 KB) tidak ikut di bundle awal halaman Statistik.
  */
 export function IncomeExpenseChart({ data }: { data: IncomeExpensePoint[] }) {
+  const hidden = usePrivacyMode();
   return (
     <div className="mt-4 h-56 w-full">
       <ResponsiveContainer width="100%" height="100%">
@@ -36,14 +39,20 @@ export function IncomeExpenseChart({ data }: { data: IncomeExpensePoint[] }) {
           <YAxis
             tick={{ fontSize: 10, fill: "var(--muted)" }}
             tickFormatter={(v: number) =>
-              v >= 1_000_000 ? `${v / 1_000_000}jt` : v >= 1000 ? `${v / 1000}rb` : String(v)
+              hidden
+                ? "•••"
+                : v >= 1_000_000
+                  ? `${v / 1_000_000}jt`
+                  : v >= 1000
+                    ? `${v / 1000}rb`
+                    : String(v)
             }
             tickLine={false}
             axisLine={false}
             width={44}
           />
           <Tooltip
-            formatter={(value) => formatRupiah(Number(value))}
+            formatter={(value) => (hidden ? HIDDEN_MONEY : formatRupiah(Number(value)))}
             labelStyle={{ color: "var(--fg)", fontWeight: 700 }}
             itemStyle={{ color: "var(--fg)" }}
             contentStyle={{

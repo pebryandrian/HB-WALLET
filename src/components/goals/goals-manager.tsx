@@ -3,6 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import { Archive, CalendarClock, Pencil, Plus, RotateCcw, Target, Trash2, Wallet as WalletIcon } from "lucide-react";
 
+import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -12,7 +13,6 @@ import { OptionPicker } from "@/components/ui/option-picker";
 import { enterDelay } from "@/components/motion/reveal";
 import { ProgressBar } from "@/components/ui/progress";
 import { cn } from "@/lib/cn";
-import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
 import {
   goalDeadlineLabel,
@@ -224,7 +224,7 @@ function DepositForm({
       <p className="text-xs font-bold tracking-wide text-muted uppercase">Tambah setoran</p>
       {extra > 0 ? (
         <p className="mt-1 text-xs text-muted">
-          Terkumpul {formatRupiah(goal.saved_amount)} ({formatRupiah(extra)} di atas target).
+          Terkumpul <Money amount={goal.saved_amount} /> (<Money amount={extra} /> di atas target).
         </p>
       ) : null}
       <div className="mt-3">
@@ -345,11 +345,20 @@ function GoalCard({
             ) : null}
           </div>
           <p className="tabular mt-0.5 text-sm font-bold text-fg">
-            {formatRupiah(goal.saved_amount)} <span className="font-medium text-muted">/ {formatRupiah(goal.target_amount)}</span>
+            <Money amount={goal.saved_amount} />{" "}
+            <span className="font-medium text-muted">
+              / <Money amount={goal.target_amount} />
+            </span>
           </p>
           <p className="mt-0.5 truncate text-xs text-muted">
             {wallet ? `${wallet.name} · ` : ""}
-            {status === "tercapai" ? "Target tercapai 🎉" : `Sisa ${formatRupiah(remaining)}`}
+            {status === "tercapai" ? (
+              "Target tercapai 🎉"
+            ) : (
+              <>
+                Sisa <Money amount={remaining} />
+              </>
+            )}
             {deadline ? ` · ${deadline}` : ""}
           </p>
         </div>
@@ -381,7 +390,9 @@ function GoalCard({
           <span>Tenggat belum diatur</span>
         )}
         {suggestion !== null ? (
-          <span>Saran {formatRupiah(suggestion)}/bulan</span>
+          <span>
+            Saran <Money amount={suggestion} />/bulan
+          </span>
         ) : null}
       </div>
 
@@ -482,11 +493,14 @@ export function GoalsManager({
             {active.length === 0 ? "Belum ada tujuan tabungan" : `${active.length} tujuan aktif`}
           </p>
           <p className="mt-1 text-xs font-medium text-ink/80">
-            {active.length === 0
-              ? "Tetapkan target tabungan supaya kamu tahu berapa yang perlu disisihkan tiap bulan."
-              : `Terkumpul ${formatRupiah(totalSaved)} dari target ${formatRupiah(totalTarget)}${
-                  reached > 0 ? ` · ${reached} tercapai` : ""
-                }.`}
+            {active.length === 0 ? (
+              "Tetapkan target tabungan supaya kamu tahu berapa yang perlu disisihkan tiap bulan."
+            ) : (
+              <>
+                Terkumpul <Money amount={totalSaved} /> dari target <Money amount={totalTarget} />
+                {reached > 0 ? ` · ${reached} tercapai` : ""}.
+              </>
+            )}
           </p>
         </div>
       </section>

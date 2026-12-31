@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 
+import { PrivacyQuickToggle } from "@/components/privacy/privacy-quick-toggle";
 import { ThemeQuickToggle } from "@/components/theme/theme-quick-toggle";
 import { getViewerProfile } from "@/lib/auth/session";
 
@@ -26,6 +27,7 @@ export function DashboardHeader() {
         </h1>
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        <PrivacyQuickToggle />
         <ThemeQuickToggle />
         <Link
           href="/pengaturan"

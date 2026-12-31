@@ -4,9 +4,9 @@ import { useState } from "react";
 import { CloudUpload, RefreshCw, Trash2, WifiOff, X } from "lucide-react";
 
 import { useOfflineQueue } from "@/components/offline/use-offline-queue";
+import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
 import { retryableQueueItems } from "@/lib/offline/queue";
 
@@ -112,7 +112,7 @@ export function OfflineBar({ userId }: { userId: string }) {
                         · {formatDateID(item.payload.date)}
                       </p>
                       <p className="tabular mt-1 text-xs font-bold">
-                        {formatRupiah(item.payload.amount)}
+                        <Money amount={item.payload.amount} />
                       </p>
                       {item.error ? (
                         <p className="mt-1 text-[11px] font-semibold text-block-danger" role="alert">

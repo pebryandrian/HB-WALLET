@@ -4,10 +4,10 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileSpreadsheet, TriangleAlert, Upload, X } from "lucide-react";
 
+import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Select, Textarea } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
-import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
 import {
   IMPORT_FIELD_LABEL,
@@ -145,7 +145,7 @@ function PreviewTable({ rows, wallets, categories }: {
                     {TYPE_LABEL[row.type]}
                   </span>
                   <span className="tabular text-sm font-bold text-fg">
-                    {row.error && row.amount === 0 ? "—" : formatRupiah(row.amount)}
+                    {row.error && row.amount === 0 ? "—" : <Money amount={row.amount} />}
                   </span>
                   <span className="text-xs font-medium text-muted">
                     {row.date ? formatDateID(row.date) : "tanggal tidak valid"}
@@ -395,15 +395,15 @@ export function ImportManager({
                 <div className="grid grid-cols-3 gap-2.5">
                   <div className="rounded-xl border-2 border-border bg-surface-2 p-3">
                     <p className="text-[10px] font-bold tracking-wide text-muted uppercase">Pengeluaran</p>
-                    <p className="tabular mt-1 text-xs font-bold text-negative">{formatRupiah(totals.expense)}</p>
+                    <p className="tabular mt-1 text-xs font-bold text-negative"><Money amount={totals.expense} /></p>
                   </div>
                   <div className="rounded-xl border-2 border-border bg-surface-2 p-3">
                     <p className="text-[10px] font-bold tracking-wide text-muted uppercase">Pemasukan</p>
-                    <p className="tabular mt-1 text-xs font-bold text-positive">{formatRupiah(totals.income)}</p>
+                    <p className="tabular mt-1 text-xs font-bold text-positive"><Money amount={totals.income} /></p>
                   </div>
                   <div className="rounded-xl border-2 border-border bg-surface-2 p-3">
                     <p className="text-[10px] font-bold tracking-wide text-muted uppercase">Transfer</p>
-                    <p className="tabular mt-1 text-xs font-bold text-fg">{formatRupiah(totals.transfer)}</p>
+                    <p className="tabular mt-1 text-xs font-bold text-fg"><Money amount={totals.transfer} /></p>
                   </div>
                 </div>
               ) : null}

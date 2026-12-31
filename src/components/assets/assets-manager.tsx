@@ -17,6 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
@@ -35,7 +36,6 @@ import {
   ASSET_KINDS,
   ASSET_KIND_META,
 } from "@/lib/finance/assets";
-import { formatRupiah } from "@/lib/finance/format";
 import type { AssetKind } from "@/types/db";
 
 const KIND_ICON: Record<AssetKind, LucideIcon> = {
@@ -199,7 +199,7 @@ function AssetCard({ asset }: { asset: AssetRow }) {
               </span>
             ) : null}
           </div>
-          <p className="tabular mt-1 text-base font-bold text-fg">{formatRupiah(asset.value)}</p>
+          <p className="tabular mt-1 text-base font-bold text-fg"><Money amount={asset.value} /></p>
           {asset.note ? (
             <p className="mt-1 text-xs text-muted">Catatan: {asset.note}</p>
           ) : null}
@@ -272,7 +272,7 @@ function BreakdownTile({ label, value, negative }: { label: string; value: numbe
       <p className="text-[10px] font-bold tracking-wide text-ink/70 uppercase">{label}</p>
       <p className="tabular mt-1 text-sm font-bold text-ink">
         {negative && value > 0 ? "−" : ""}
-        {formatRupiah(Math.abs(value))}
+        <Money amount={Math.abs(value)} />
       </p>
     </div>
   );
@@ -304,7 +304,7 @@ export function AssetsManager({ data }: { data: AssetsPageData }) {
               )}
             >
               {netNegative ? "−" : ""}
-              {formatRupiah(Math.abs(netWorth.netWorth))}
+              <Money amount={Math.abs(netWorth.netWorth)} />
             </p>
             <p className="mt-1.5 text-xs font-medium text-ink/80">
               Saldo dompet + aset + piutang − utang.

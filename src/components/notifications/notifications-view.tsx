@@ -5,9 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, ChevronRight, RefreshCw, Trash2 } from "lucide-react";
 
+import { usePrivacyMode } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/cn";
+import { maskMoneyText } from "@/lib/privacy";
 import {
   formatNotificationTime,
   notificationHref,
@@ -46,6 +48,7 @@ function Message({ ok, text }: { ok: boolean; text: string }) {
 
 export function NotificationsView({ items }: { items: NotificationRow[] }) {
   const router = useRouter();
+  const privacyHidden = usePrivacyMode();
   const [readIds, setReadIds] = useState<string[]>([]);
   const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [pending, startTransition] = useTransition();
@@ -210,7 +213,9 @@ export function NotificationsView({ items }: { items: NotificationRow[] }) {
                       </div>
                       <p className="mt-1.5 text-sm font-bold text-fg">{item.title}</p>
                       {item.body ? (
-                        <p className="mt-0.5 text-xs leading-relaxed text-muted">{item.body}</p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                          {privacyHidden ? maskMoneyText(item.body) : item.body}
+                        </p>
                       ) : null}
                       <p className="mt-1.5 text-[11px] font-medium text-muted">
                         {formatNotificationTime(item.created_at)}

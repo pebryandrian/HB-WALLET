@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -20,7 +21,6 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs";
 import { enterDelay } from "@/components/motion/reveal";
 import { cn } from "@/lib/cn";
-import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
 import { debtDueLabel, debtStatus, summarizeDebts } from "@/lib/finance/debts";
 import {
@@ -219,7 +219,7 @@ function SettleForm({
         {isDebt ? "Bayar utang & tandai lunas" : "Terima piutang & tandai lunas"}
       </p>
       <p className="mt-1 text-xs text-muted">
-        Nominal {formatRupiah(debt.amount)}. Transaksi dicatat hari ini dan masuk riwayat.
+        Nominal <Money amount={debt.amount} />. Transaksi dicatat hari ini dan masuk riwayat.
       </p>
 
       {activeWallets.length > 0 ? (
@@ -364,7 +364,7 @@ function DebtCard({
             ) : null}
           </div>
           <p className={cn("tabular mt-1 text-base font-bold", isDebt ? "text-negative" : "text-positive")}>
-            {isDebt ? `−${formatRupiah(debt.amount)}` : `+${formatRupiah(debt.amount)}`}
+            <Money amount={debt.amount} signed={isDebt ? "expense" : "income"} />
           </p>
           <p className="mt-1 text-xs text-muted">
             {isDebt ? "Kamu berutang ke " : "Berutang ke kamu: "}
@@ -498,11 +498,11 @@ export function DebtsManager({
             <div className="mt-2.5 grid grid-cols-2 gap-3">
               <div className="rounded-xl border-2 border-ink bg-paper p-3">
                 <p className="text-[10px] font-bold tracking-wide text-ink/70 uppercase">Utang belum lunas</p>
-                <p className="tabular mt-1 text-sm font-bold text-ink">{formatRupiah(summary.debtOpen)}</p>
+                <p className="tabular mt-1 text-sm font-bold text-ink"><Money amount={summary.debtOpen} /></p>
               </div>
               <div className="rounded-xl border-2 border-ink bg-paper p-3">
                 <p className="text-[10px] font-bold tracking-wide text-ink/70 uppercase">Piutang belum lunas</p>
-                <p className="tabular mt-1 text-sm font-bold text-ink">{formatRupiah(summary.receivableOpen)}</p>
+                <p className="tabular mt-1 text-sm font-bold text-ink"><Money amount={summary.receivableOpen} /></p>
               </div>
             </div>
           )}
@@ -510,8 +510,7 @@ export function DebtsManager({
             <p className="mt-2 text-xs font-medium text-ink/80">
               {summary.openCount} belum lunas · {summary.settledCount} lunas · Selisih{" "}
               <span className="tabular font-bold">
-                {net > 0 ? "+" : net < 0 ? "−" : ""}
-                {formatRupiah(Math.abs(net))}
+                <Money amount={net} />
               </span>
             </p>
           ) : null}
