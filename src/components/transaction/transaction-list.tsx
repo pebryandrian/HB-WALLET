@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 
+import { OfflineAwareLink } from "@/components/offline/offline-aware-link";
 import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -21,6 +21,7 @@ import {
 } from "@/lib/finance/filters";
 import { groupTransactionsByDate } from "@/lib/finance/analytics";
 import { csvFileName, transactionsToCsv } from "@/lib/finance/csv";
+import { mergeTransactionsWithQueue } from "@/lib/offline/merge";
 import {
   createDeleteQueueItem,
   enqueueOfflineItem,
@@ -30,6 +31,7 @@ import {
   queueForUser,
   removeQueueItem,
   subscribeQueue,
+  type OfflineQueueItem,
 } from "@/lib/offline/queue";
 import { deleteTransaction, restoreTransaction } from "@/lib/transactions/actions";
 import { transactionPresetRange, type TransactionRangePreset } from "@/lib/finance/range";
@@ -84,36 +86,23 @@ export function TransactionList({
   const [lastDeleted, setLastDeleted] = useState<{
     id: string;
     description: string;
+    /** Untuk hapus offline: clientId item delete yang bisa dibatalkan. */
     clientId?: string;
+    /** Untuk hapus transaksi offline yang belum terkirim: item create untuk dikembalikan. */
+    queuedItem?: OfflineQueueItem;
   } | null>(null);
   const [pending, startTransition] = useTransition();
 
   const userQueue = useMemo(() => queueForUser(allQueue, userId), [allQueue, userId]);
-  const pendingDeleteIds = useMemo(
-    () =>
-      new Set(
-        userQueue
-          .filter((item) => item.action === "delete" && item.transactionId)
-          .map((item) => item.transactionId as string),
-      ),
-    [userQueue],
-  );
-  const pendingUpdateIds = useMemo(
-    () =>
-      new Set(
-        userQueue
-          .filter((item) => item.action === "update" && item.transactionId)
-          .map((item) => item.transactionId as string),
-      ),
-    [userQueue],
-  );
-  // Transaksi yang penghapusannya masih di antrean disembunyikan dari daftar.
-  const visibleTransactions = useMemo(
-    () =>
-      pendingDeleteIds.size === 0
-        ? transactions
-        : transactions.filter((t) => !pendingDeleteIds.has(t.id)),
-    [transactions, pendingDeleteIds],
+  // Gabungkan transaksi server dengan antrean: transaksi offline baru tampil,
+  // update tertunda memakai nilai terbaru, dan hapus tertunda disembunyikan.
+  const {
+    transactions: visibleTransactions,
+    queuedCreateIds,
+    pendingUpdateIds,
+  } = useMemo(
+    () => mergeTransactionsWithQueue(transactions, userQueue, categories),
+    [transactions, userQueue, categories],
   );
   // Banner undo untuk hapus offline hilang otomatis setelah antrean terkirim.
   const activeLastDeleted =
@@ -189,6 +178,22 @@ export function TransactionList({
     const target = deleteTarget;
     setError(null);
     setMessage(null);
+    if (queuedCreateIds.has(target.id)) {
+      // Transaksi yang belum pernah terkirim cukup dibuang dari antrean lokal.
+      const queuedItem = userQueue.find(
+        (item) => item.action === "create" && item.clientId === target.id,
+      );
+      if (queuedItem) {
+        removeQueueItem(queuedItem.clientId);
+        setDeleteTarget(null);
+        setLastDeleted({
+          id: target.id,
+          description: target.description,
+          queuedItem,
+        });
+        return;
+      }
+    }
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       queueDelete(target);
       return;
@@ -216,6 +221,12 @@ export function TransactionList({
   function undoDelete() {
     if (!lastDeleted) return;
     setError(null);
+    if (lastDeleted.queuedItem) {
+      enqueueOfflineItem(lastDeleted.queuedItem);
+      setMessage(`"${lastDeleted.description}" dikembalikan ke antrean.`);
+      setLastDeleted(null);
+      return;
+    }
     if (lastDeleted.clientId) {
       removeQueueItem(lastDeleted.clientId);
       setMessage(`Penghapusan "${lastDeleted.description}" dibatalkan.`);
@@ -240,6 +251,7 @@ export function TransactionList({
 
   const activeCategories = categories.filter((c) => !categoryIds.includes(c.id));
   const selectedCategories = categories.filter((c) => categoryIds.includes(c.id));
+  const deleteTargetQueuedCreate = deleteTarget !== null && queuedCreateIds.has(deleteTarget.id);
 
   function exportCsv() {
     setError(null);
@@ -412,7 +424,11 @@ export function TransactionList({
           >
               <span className="min-w-0 truncate">
                 &quot;{activeLastDeleted.description}&quot;{" "}
-                {activeLastDeleted.clientId ? "akan dihapus saat online." : "dihapus."}
+                {activeLastDeleted.queuedItem
+                  ? "dihapus dari antrean."
+                  : activeLastDeleted.clientId
+                    ? "akan dihapus saat online."
+                    : "dihapus."}
               </span>
               <button
                 type="button"
@@ -449,12 +465,12 @@ export function TransactionList({
             title="Belum ada transaksi"
             description="Catat pemasukan atau pengeluaran pertamamu supaya saldo mulai terlihat."
             action={
-              <Link
+              <OfflineAwareLink
                 href="/transaksi/baru"
                 className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-2 border-ink bg-accent px-5 text-sm font-bold text-ink shadow-ink-sm transition active:translate-x-[3px] active:translate-y-[3px] active:shadow-none"
               >
                 Catat transaksi
-              </Link>
+              </OfflineAwareLink>
             }
           />
         ) : (
@@ -494,6 +510,26 @@ export function TransactionList({
                   const signed = (
                     <Money amount={t.amount} signed={t.type} />
                   );
+                  const isQueuedCreate = queuedCreateIds.has(t.id);
+                  const itemContent = (
+                    <>
+                      <span className="block truncate text-sm font-medium text-fg">{t.description}</span>
+                      <span className="mt-0.5 block truncate text-xs text-muted">
+                        {t.categoryName} · {t.walletName}
+                        {t.type === "transfer" && t.toWalletName ? ` → ${t.toWalletName}` : ""}
+                        {t.note ? ` · ${t.note}` : ""}
+                      </span>
+                      {isQueuedCreate ? (
+                        <span className="mt-0.5 block text-[10px] font-bold text-muted">
+                          Transaksi offline menunggu dikirim
+                        </span>
+                      ) : pendingUpdateIds.has(t.id) ? (
+                        <span className="mt-0.5 block text-[10px] font-bold text-muted">
+                          Perubahan menunggu dikirim
+                        </span>
+                      ) : null}
+                    </>
+                  );
                   return (
                     <li
                       key={t.id}
@@ -512,23 +548,17 @@ export function TransactionList({
                       >
                         {renderIcon(t.categoryIcon, "size-4")}
                       </span>
-                      <Link
-                        href={`/transaksi/${t.id}`}
-                        className="min-w-0 flex-1 rounded-lg py-1"
-                        aria-label={`${t.type === "income" ? "Pemasukan" : t.type === "expense" ? "Pengeluaran" : "Transfer"}: ${t.description}`}
-                      >
-                        <span className="block truncate text-sm font-medium text-fg">{t.description}</span>
-                        <span className="mt-0.5 block truncate text-xs text-muted">
-                          {t.categoryName} · {t.walletName}
-                          {t.type === "transfer" && t.toWalletName ? ` → ${t.toWalletName}` : ""}
-                          {t.note ? ` · ${t.note}` : ""}
-                        </span>
-                        {pendingUpdateIds.has(t.id) ? (
-                          <span className="mt-0.5 block text-[10px] font-bold text-muted">
-                            Perubahan menunggu dikirim
-                          </span>
-                        ) : null}
-                      </Link>
+                      {isQueuedCreate ? (
+                        <div className="min-w-0 flex-1 py-1">{itemContent}</div>
+                      ) : (
+                        <OfflineAwareLink
+                          href={`/transaksi/${t.id}`}
+                          className="min-w-0 flex-1 rounded-lg py-1"
+                          ariaLabel={`${t.type === "income" ? "Pemasukan" : t.type === "expense" ? "Pengeluaran" : "Transfer"}: ${t.description}`}
+                        >
+                          {itemContent}
+                        </OfflineAwareLink>
+                      )}
                       <div className="flex shrink-0 items-center gap-1">
                         <span
                           className={cn(
@@ -569,12 +599,16 @@ export function TransactionList({
 
       <ConfirmDialog
         open={deleteTarget !== null}
-        title="Hapus transaksi ini?"
+        title={deleteTargetQueuedCreate ? "Hapus transaksi offline ini?" : "Hapus transaksi ini?"}
         description={
           deleteTarget ? (
             <>
-              <span className="font-medium text-fg">{deleteTarget.description}</span> (<Money amount={deleteTarget.amount} />)
-              akan dihapus dari riwayat. Kamu bisa mengurungkannya lewat tombol &quot;Urungkan&quot; setelah dihapus.
+              <span className="font-medium text-fg">{deleteTarget.description}</span> (<Money amount={deleteTarget.amount} />){" "}
+              {deleteTargetQueuedCreate ? (
+                <>belum terkirim ke server dan akan dibuang dari antrean perangkat. Kamu bisa mengurungkannya lewat tombol &quot;Urungkan&quot;.</>
+              ) : (
+                <>akan dihapus dari riwayat. Kamu bisa mengurungkannya lewat tombol &quot;Urungkan&quot; setelah dihapus.</>
+              )}
             </>
           ) : null
         }

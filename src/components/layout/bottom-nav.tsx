@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BarChart3, Home, PiggyBank, Receipt, Settings } from "lucide-react";
 
+import { OfflineAwareLink } from "@/components/offline/offline-aware-link";
 import { usePillRect } from "@/components/motion/pill-indicator";
 import { cn } from "@/lib/cn";
 
@@ -45,12 +45,12 @@ export function BottomNav() {
           const active = index === activeIndex;
           return (
             <li key={href} className="relative px-1.5 py-1">
-              <Link
+              <OfflineAwareLink
                 ref={(el) => {
                   itemRefs.current[index] = el;
                 }}
                 href={href}
-                aria-current={active ? "page" : undefined}
+                ariaCurrent={active ? "page" : undefined}
                 className={cn(
                   "relative z-10 flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-colors",
                   active ? "text-ink" : "text-muted hover:text-fg",
@@ -66,7 +66,7 @@ export function BottomNav() {
                   <Icon className={cn("size-5", active && "stroke-[2.5]")} />
                 </span>
                 <span className="relative z-10">{label}</span>
-              </Link>
+              </OfflineAwareLink>
             </li>
           );
         })}

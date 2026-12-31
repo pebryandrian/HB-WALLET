@@ -40,15 +40,15 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | Tema & komponen UI | Terang & gelap (Neo-Brutalism), Button, Field, Card, ProgressBar, MoneyInput, OptionPicker, DatePicker |
 | **Berulang** | Aturan berulang: tambah/ubah/jeda/hapus, jalankan yang jatuh tempo (`/berulang`) |
 | **Ekspor CSV** | Tombol CSV di halaman Transaksi, mengikuti filter aktif, aman untuk Excel |
-| **Antrean offline + PWA** | Service worker (`public/sw.js`), halaman `/offline`, transaksi baru/edit/hapus saat offline tersimpan lokal lalu dikirim otomatis saat online (idempoten via `client_id`; hapus yang sudah tidak ada dianggap selesai) |
+| **Antrean offline + PWA** | Service worker (`public/sw.js`), halaman `/offline`, transaksi baru/edit/hapus saat offline tersimpan lokal lalu dikirim otomatis saat online (idempoten via `client_id`; hapus yang sudah tidak ada dianggap selesai); halaman detail/edit transaksi & detail dompet yang pernah dibuka ikut di-cache untuk offline; transaksi offline baru tampil di daftar dengan penanda menunggu sinkron |
 | **Notifikasi in-app** | Lonceng di header + halaman `/notifikasi`: peringatan budget 80%/100%, pengingat tagihan rutin, pengingat catat harian, tandai dibaca, hapus |
-| **Tujuan tabungan** | Halaman `/tujuan`: target, tenggat opsional, dompet terkait, tambah setoran (bila tertaut dompet, setoran otomatis dicatat sebagai transfer dari dompet sumber), progres, saran tabungan bulanan, arsip |
+| **Tujuan tabungan** | Halaman `/tujuan`: target, tenggat opsional, dompet terkait, tambah setoran (bila tertaut dompet, setoran otomatis dicatat sebagai transfer dari dompet sumber), **setoran otomatis bulanan** (nominal, tanggal 1–28, dompet sumber opsional; diproses penjadwal harian & tombol "Proses setoran otomatis", sekali per bulan, dijepit ke sisa target), progres, saran tabungan bulanan, arsip |
 | **Utang & piutang** | Halaman `/utang`: catat utang/piutang, jatuh tempo, catatan, tandai lunas (opsional sekaligus mencatat pengeluaran/pemasukan), ringkasan total |
 | **Aset & kekayaan bersih** | Halaman `/aset`: catat aset di luar dompet (properti/kendaraan/emas/investasi/lainnya) dengan nilai manual, arsip, ringkasan kekayaan bersih = dompet + aset + piutang − utang; kartu ringkas juga tampil di Beranda |
 | **Berbagi budget (viewer + editor)** | Kode undangan sekali pakai di Pengaturan (role Hanya lihat / Bisa mengubah); pemilik bisa mengganti role anggota; `/budget` menampilkan "Budget bersama" dan editor bisa mengubah batas budget pemilik |
 | **Impor CSV** | Halaman `/impor`: file/paste CSV (format ekspor HB Wallet atau bank/e-wallet), petakan kolom, pratinjau baris + error/duplikat, impor batch idempoten, riwayat di `imports` |
 | **Notifikasi push (PWA)** | Web Push (RFC 8291 + VAPID) di Pengaturan: aktif/nonaktif per perangkat, tombol kirim tes; jenis notifikasi mengikuti preferensi akun (kartu Notifikasi); service worker menampilkan & membuka tautan notifikasi |
-| **Pengingat & penjadwal harian** | Toggle akun **Pengingat budget**, **Pengingat catat harian**, **Pengingat tagihan rutin**, **Pengingat jatuh tempo utang** di Pengaturan (tersimpan di `profiles.meta.notifPrefs`, ikut semua perangkat); `GET /api/cron` (Vercel Cron 05:00 WIB via `vercel.json`) menjalankan transaksi berulang jatuh tempo + membuat notifikasi (budget 80%/100%, tagihan rutin, jatuh tempo utang/piutang H-3 s/d 7 hari lewat, pengingat harian bila belum ada transaksi hari itu) lalu mengirim Web Push + push native |
+| **Pengingat & penjadwal harian** | Toggle akun **Pengingat budget**, **Pengingat catat harian**, **Pengingat tagihan rutin**, **Pengingat jatuh tempo utang** di Pengaturan (tersimpan di `profiles.meta.notifPrefs`, ikut semua perangkat); `GET /api/cron` (Vercel Cron 05:00 WIB via `vercel.json`) menjalankan transaksi berulang jatuh tempo + **setoran otomatis tujuan tabungan bulanan** + membuat notifikasi (budget 80%/100%, tagihan rutin, jatuh tempo utang/piutang H-3 s/d 7 hari lewat, pengingat harian bila belum ada transaksi hari itu) lalu mengirim Web Push + push native |
 | **Push native (FCM/APNs)** | Aplikasi Android/iOS memakai `@capacitor/push-notifications`: aktif/nonaktif per perangkat, token disimpan di `native_push_tokens`, server mengirim lewat FCM HTTP v1 (Android) / APNs HTTP/2 (iOS) — tanpa SDK Firebase di server (WebCrypto + HTTP/2 bawaan Node) |
 | **Bungkus native (Capacitor)** | Proyek Android & iOS di `android/` + `ios/` (WebView memuat server Next.js produksi), deep link OAuth `app.hbwallet.mobile://auth/callback`, ikon native, tombol kembali Android |
 | **Layar peluncuran (app launch)** | Splash logo + indikator saat aplikasi dibuka (HTML server + animasi CSS, ±350 ms), lalu konten diungkap dengan **circular reveal** dari tengah logo; muat ulang cepat (<10 dtk) melewati splash (`src/components/launch/app-launch.tsx`, `src/lib/launch.ts`) |
@@ -97,6 +97,10 @@ Catatan migrasi:
   `property`/`vehicle`/`gold`/`investment`/`other`, nilai manual, catatan, arsip) + RLS pemilik.
   Tanpa migrasi ini halaman `/aset` tetap tampil dengan pesan migrasi dan kekayaan bersih dihitung
   dari dompet, utang, dan piutang saja.
+- `supabase/migrations/0016_goal_auto_save.sql` menambah kolom auto-save di `goals`
+  (`auto_save_amount`, `auto_save_day`, `auto_save_wallet_id`, `auto_save_last_month`). Tanpa
+  migrasi ini halaman `/tujuan` tetap berjalan, form menyembunyikan pengaturan auto-save dan
+  menampilkan petunjuk migrasi; cron melewati pemrosesan auto-save tanpa menggagalkan tugas lain.
 - Push native opsional: butuh `FCM_SERVICE_ACCOUNT_JSON` (Android) dan/atau `APNS_KEY_ID`,
   `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (+ opsional `APNS_BUNDLE_ID`, `APNS_HOST`) di environment
   Vercel (lihat `.env.example`). Tanpa itu kartu push native menjelaskan bahwa server belum
@@ -164,6 +168,7 @@ Jalankan **berurutan** di Dashboard Supabase → **SQL Editor**:
 12. `supabase/migrations/0012_budget_sharing_editor.sql` — role `editor` berbagi budget: role pada kode undangan, ganti role anggota, RPC `save_shared_budget` / `delete_shared_budget`
 13. `supabase/migrations/0014_category_buckets.sql` - kolom `categories.bucket` untuk kelompok 50/30/20 + backfill kategori bawaan
 14. `supabase/migrations/0015_assets.sql` - tabel `assets` untuk aset di luar dompet & kekayaan bersih (+ RLS)
+15. `supabase/migrations/0016_goal_auto_save.sql` - kolom auto-save bulanan di `goals` (nominal, tanggal, dompet sumber, bulan terakhir diproses)
 
 Alternatif bila memakai Supabase CLI:
 
@@ -354,8 +359,11 @@ Catatan native:
 - **UI**: `OfflineBar` di layout `(app)` menampilkan status offline, jumlah perubahan,
   tombol kirim sekarang, serta daftar item berlabel **Baru/Ubah/Hapus** dengan aksi kirim
   ulang/buang. Form transaksi (baru & edit) menampilkan tombol **Simpan offline** saat
-  offline; hapus offline menyembunyikan transaksi dari daftar, menandai perubahan yang
-  menunggu sinkron, dan menyediakan tombol batalkan/undo sebelum antrean terkirim.
+  offline; halaman detail/edit transaksi dan detail dompet yang pernah dibuka online ikut
+  disimpan di cache (tautan internal memakai navigasi penuh saat offline). Daftar transaksi
+  menggabungkan antrean: transaksi baru offline tampil dengan penanda belum terkirim (bisa
+  dibuang & diurungkan), update tertunda ditampilkan dengan nilai terbarunya, dan hapus
+  tertunda disembunyikan dengan tombol batalkan/undo.
 - **Keluar akun** menghapus antrean lokal dan salinan halaman di cache service worker.
 - Saat pengembangan (`npm run dev`) service worker tidak didaftarkan agar tidak mengganggu HMR;
   uji offline dengan `npm run build && npm start`.
@@ -408,7 +416,9 @@ tests/filters-analytics.test.ts  # filter transaksi, ringkasan, tren
 tests/range.test.ts              # jendela periode statistik
 tests/validation.test.ts         # skema Zod transaksi/budget/dompet/berulang
 tests/offline-queue.test.ts      # antrean offline create/update/delete: penggabungan, normalisasi item lama, sinkronisasi, idempotensi
-tests/offline-transactions.test.ts  # integrasi antrean offline: edit form, hapus daftar/detail + batalkan, label OfflineBar
+tests/offline-merge.test.ts      # penggabungan tampilan daftar transaksi dengan antrean offline (buat/ubah/hapus)
+tests/offline-transactions.test.ts  # integrasi antrean offline: edit form, hapus daftar/detail + batalkan, transaksi offline baru di daftar, label OfflineBar
+tests/goal-auto-save.test.ts     # setoran otomatis tujuan bulanan: jatuh tempo, idempotensi per bulan, transfer sumber, rollback, migrasi 0016
 tests/csv.test.ts                # ekspor CSV aman Excel + proteksi formula
 tests/recurring.test.ts          # tanggal berikutnya aturan berulang
 tests/calendar.test.ts           # grid kalender pemilih tanggal
@@ -451,8 +461,11 @@ tidak bergantung pada zona waktu mesin.
 - **UI**: `OfflineBar` di layout `(app)` menampilkan status offline, jumlah perubahan,
   tombol kirim sekarang, serta daftar item berlabel **Baru/Ubah/Hapus** dengan aksi kirim
   ulang/buang. Form transaksi (baru & edit) menampilkan tombol **Simpan offline** saat
-  offline; hapus offline menyembunyikan transaksi dari daftar, menandai perubahan yang
-  menunggu sinkron, dan menyediakan tombol batalkan/undo sebelum antrean terkirim.
+  offline; halaman detail/edit transaksi dan detail dompet yang pernah dibuka online ikut
+  disimpan di cache (tautan internal memakai navigasi penuh saat offline). Daftar transaksi
+  menggabungkan antrean: transaksi baru offline tampil dengan penanda belum terkirim (bisa
+  dibuang & diurungkan), update tertunda ditampilkan dengan nilai terbarunya, dan hapus
+  tertunda disembunyikan dengan tombol batalkan/undo.
 - **Keluar akun** menghapus antrean lokal dan salinan halaman di cache service worker.
 - Saat pengembangan (`npm run dev`) service worker tidak didaftarkan agar tidak mengganggu HMR;
   uji offline dengan `npm run build && npm start`.
@@ -675,7 +688,9 @@ tidak bergantung pada zona waktu mesin.
 32. ~~**Cadangan & pulihkan JSON** — unduh `/api/backup`, pulihkan dari file dengan konfirmasi & pemetaan ulang ID~~ ✅ selesai
 33. ~~**Detail dompet & warna kartu manual** — tap kartu ATM membuka `/dompet/[id]` (ringkasan arus + transaksi dompet, Catat dengan `?wallet=`), palet warna kartu + color picker di form dompet~~ ✅ selesai
 34. ~~**Antrean offline edit/hapus transaksi** — form edit & hapus (daftar/detail) saat offline masuk antrean lokal dengan aksi `create/update/delete`, penggabungan per transaksi, label aksi di `OfflineBar`, batalkan hapus offline, dan idempotensi hapus/update~~ ✅ selesai
-35. **Langkah berikutnya** — setoran otomatis tujuan tabungan bulanan (butuh migrasi kecil) atau rilis Play Store saat biaya tersedia
+35. ~~**Setoran otomatis tujuan tabungan bulanan** — pengaturan nominal, tanggal 1–28, dompet sumber opsional di form tujuan (migrasi 0016), pemrosesan idempoten sekali per bulan lewat cron harian + tombol "Proses setoran otomatis", transfer otomatis bila dompet sumber dipilih, ikut backup/restore JSON~~ ✅ selesai
+36. ~~**Offline polish** — cache halaman detail/edit transaksi & detail dompet di service worker, navigasi penuh saat offline, serta transaksi antrean offline tampil di daftar (buat/ubah/hapus)~~ ✅ selesai
+37. **Langkah berikutnya** — rilis Play Store saat biaya tersedia (lihat `docs/RILIS-PLAYSTORE-APPSTORE.md`)
 
 Semua tabel di skema dan fitur inti sudah lengkap; sisa pekerjaan bersifat distribusi & uji
 perangkat.

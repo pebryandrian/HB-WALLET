@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 
+import { OfflineAwareLink } from "@/components/offline/offline-aware-link";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { LockNowButton } from "@/components/lock/lock-now-button";
 import { PrivacyQuickToggle } from "@/components/privacy/privacy-quick-toggle";
@@ -26,13 +26,13 @@ export function PageHeader({
     <header className="hb-header-enter flex flex-wrap items-start gap-x-3.5 gap-y-3 py-6">
       {backHref ? (
         <div className="hb-tap mt-0.5">
-          <Link
+          <OfflineAwareLink
             href={backHref}
-            aria-label="Kembali"
+            ariaLabel="Kembali"
             className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-border bg-surface text-fg shadow-nb-xs transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
           >
             <ChevronLeft aria-hidden className="size-5 stroke-[2.5]" />
-          </Link>
+          </OfflineAwareLink>
         </div>
       ) : null}
       <div className="min-w-28 flex-1">

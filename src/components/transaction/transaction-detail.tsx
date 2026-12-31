@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Pencil, Trash2, Undo2 } from "lucide-react";
 
+import { OfflineAwareLink } from "@/components/offline/offline-aware-link";
 import { Money } from "@/components/privacy/privacy-provider";
 import { enterDelay } from "@/components/motion/reveal";
 import { Button } from "@/components/ui/button";
@@ -161,35 +161,35 @@ export function TransactionDetail({
             <Button type="button" size="lg" loading={pending} onClick={handleRestore} leading={<Undo2 aria-hidden className="size-4" />}>
               {queuedDelete ? "Batalkan penghapusan" : "Urungkan"}
             </Button>
-            <Link
+            <OfflineAwareLink
               href="/transaksi"
               className="inline-flex min-h-11 items-center justify-center rounded-xl px-4 text-sm font-semibold text-muted transition hover:bg-surface-2 hover:text-fg"
             >
               Kembali ke riwayat
-            </Link>
+            </OfflineAwareLink>
           </div>
         </div>
       ) : (
         <div className="hb-enter">
           <header className="mb-5 flex items-center gap-3">
             <div className="hb-tap">
-              <Link
+              <OfflineAwareLink
                 href="/transaksi"
-                aria-label="Kembali ke riwayat"
+                ariaLabel="Kembali ke riwayat"
                 className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-border bg-surface text-fg shadow-nb-xs transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
               >
                 <ArrowLeft aria-hidden className="size-5 stroke-[2.5]" />
-              </Link>
+              </OfflineAwareLink>
             </div>
             <h1 className="flex-1 font-display text-2xl font-bold text-fg">Detail transaksi</h1>
             <div className="hb-tap">
-              <Link
+              <OfflineAwareLink
                 href={`/transaksi/${transaction.id}/edit`}
-                aria-label="Edit transaksi"
+                ariaLabel="Edit transaksi"
                 className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-border bg-surface text-fg shadow-nb-xs transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
               >
                 <Pencil aria-hidden className="size-4 stroke-[2.5]" />
-              </Link>
+              </OfflineAwareLink>
             </div>
           </header>
 
@@ -275,12 +275,12 @@ export function TransactionDetail({
           ) : null}
 
           <div className="hb-enter mt-4 flex flex-col gap-2.5" style={enterDelay(160)}>
-            <Link
+            <OfflineAwareLink
               href={`/transaksi/${transaction.id}/edit`}
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border-2 border-ink bg-accent px-6 text-base font-bold text-ink shadow-ink-sm transition active:translate-x-[3px] active:translate-y-[3px] active:shadow-none"
             >
               <Pencil aria-hidden className="size-4" /> Edit transaksi
-            </Link>
+            </OfflineAwareLink>
 
             <Button
               variant="danger"

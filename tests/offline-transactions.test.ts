@@ -250,6 +250,79 @@ describe("TransactionList offline delete", () => {
     await waitFor(() => expect(queueLib.readQueue()).toHaveLength(1));
     expect(queueLib.readQueue()[0]).toMatchObject({ action: "delete", transactionId: TX_ID });
   });
+
+  it("shows queued offline-created transactions and lets the user discard or restore them", () => {
+    setOnline(false);
+    const item = queueLib.createQueueItem(
+      "offline-cid",
+      USER,
+      {
+        type: "expense",
+        wallet_id: WALLET,
+        to_wallet_id: null,
+        category_id: CATEGORY,
+        amount: 12_000,
+        description: "Kopi offline",
+        note: null,
+        date: "2027-01-05",
+      },
+      { wallets: WALLETS, categories: CATEGORIES },
+    );
+    queueLib.enqueueOfflineItem(item);
+
+    render(
+      h(TransactionList, {
+        transactions: [],
+        categories: CATEGORIES,
+        userId: USER,
+      }),
+    );
+
+    expect(screen.getByText("Kopi offline")).toBeTruthy();
+    expect(screen.getByText("Transaksi offline menunggu dikirim")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Pengeluaran: Kopi offline/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hapus transaksi Kopi offline" }));
+    expect(screen.getByRole("heading", { name: "Hapus transaksi offline ini?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Hapus" }));
+
+    expect(queueLib.readQueue()).toEqual([]);
+    expect(screen.queryByText("Kopi offline")).toBeNull();
+    expect(screen.getByText(/"Kopi offline" dihapus dari antrean\./)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Urungkan" }));
+    expect(queueLib.readQueue()).toHaveLength(1);
+    expect(screen.getByText("Kopi offline")).toBeTruthy();
+  });
+
+  it("displays pending offline edits using the queued values", () => {
+    const changed = {
+      type: "expense" as const,
+      wallet_id: WALLET,
+      to_wallet_id: null,
+      category_id: CATEGORY,
+      amount: 45_000,
+      description: "Kopi susu",
+      note: null,
+      date: "2027-01-04",
+    };
+    queueLib.enqueueOfflineItem(
+      queueLib.createUpdateQueueItem("cid-update", USER, TX_ID, changed, {
+        wallets: WALLETS,
+        categories: CATEGORIES,
+      }),
+    );
+    render(
+      h(TransactionList, {
+        transactions: [TXN],
+        categories: CATEGORIES,
+        userId: USER,
+      }),
+    );
+    expect(screen.getByText("Kopi susu")).toBeTruthy();
+    expect(screen.getByText("Perubahan menunggu dikirim")).toBeTruthy();
+    expect(screen.queryByText("Kopi")).toBeNull();
+  });
 });
 
 describe("TransactionDetail offline delete", () => {

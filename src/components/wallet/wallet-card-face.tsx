@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { Wifi } from "lucide-react";
 
+import { OfflineAwareLink } from "@/components/offline/offline-aware-link";
 import { Money } from "@/components/privacy/privacy-provider";
 import { cn } from "@/lib/cn";
 import { renderIcon } from "@/lib/icons";
@@ -123,14 +123,14 @@ export function WalletCardFace({
 
   if (href) {
     return (
-      <Link
+      <OfflineAwareLink
         href={href}
-        aria-label={`Buka detail dompet ${wallet.name}`}
+        ariaLabel={`Buka detail dompet ${wallet.name}`}
         style={customStyle}
         className={shellClass}
       >
         {face}
-      </Link>
+      </OfflineAwareLink>
     );
   }
 

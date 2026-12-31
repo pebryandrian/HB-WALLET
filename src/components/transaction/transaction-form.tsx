@@ -2,9 +2,9 @@
 
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { CloudUpload, Save } from "lucide-react";
 
+import { OfflineAwareLink } from "@/components/offline/offline-aware-link";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { OptionPicker } from "@/components/ui/option-picker";
@@ -384,9 +384,9 @@ export function TransactionForm({
           role="note"
         >
           Belum ada dompet aktif. Tambahkan dompet terlebih dahulu di{" "}
-          <Link href="/dompet" className="font-bold underline">
+          <OfflineAwareLink href="/dompet" className="font-bold underline">
             halaman dompet
-          </Link>
+          </OfflineAwareLink>
           .
         </p>
       ) : null}
@@ -414,12 +414,12 @@ export function TransactionForm({
               ? "Simpan perubahan offline"
               : "Simpan perubahan"}
         </Button>
-        <Link
+        <OfflineAwareLink
           href={cancelHref}
           className="inline-flex min-h-11 items-center justify-center rounded-xl px-4 text-sm font-semibold text-muted transition hover:bg-surface-2 hover:text-fg"
         >
           Batal
-        </Link>
+        </OfflineAwareLink>
       </div>
     </form>
   );

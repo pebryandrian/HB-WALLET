@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-
+import { OfflineAwareLink } from "@/components/offline/offline-aware-link";
 import { Money } from "@/components/privacy/privacy-provider";
 import { cn } from "@/lib/cn";
 import { renderIcon } from "@/lib/icons";
@@ -10,7 +9,7 @@ import type { DashboardRecentItem } from "@/lib/data/dashboard";
 /** Compact transaction row used on the dashboard (rendered inside a list item wrapper). */
 export function TransactionRow({ transaction }: { transaction: DashboardRecentItem }) {
   return (
-    <Link
+    <OfflineAwareLink
       href={`/transaksi/${transaction.id}`}
       className="flex items-center gap-3 px-3 py-3 transition active:bg-surface-2"
     >
@@ -43,6 +42,6 @@ export function TransactionRow({ transaction }: { transaction: DashboardRecentIt
       >
         <Money amount={transaction.amount} signed={transaction.type} />
       </span>
-    </Link>
+    </OfflineAwareLink>
   );
 }

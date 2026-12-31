@@ -2,8 +2,9 @@
  *
  * Strategi:
  * - Navigasi (GET, mode "navigate"): network-first. Halaman aplikasi yang ada
- *   di daftar APP_PAGES disimpan salinannya supaya tetap bisa dibuka saat
- *   offline; bila jaringan gagal dan tidak ada salinan, tampilkan /offline.
+ *   di daftar APP_PAGES (termasuk halaman dinamis detail/edit transaksi &
+ *   detail dompet) disimpan salinannya supaya tetap bisa dibuka saat offline;
+ *   bila jaringan gagal dan tidak ada salinan, tampilkan /offline.
  *   Next.js mengirim `Cache-Control: no-store` untuk HTML, jadi salinan ini
  *   dikelola sendiri oleh service worker (hanya di perangkat) dan dibersihkan
  *   saat pengguna keluar akun lewat pesan `CLEAR_PAGES`.
@@ -16,7 +17,7 @@
  *   notifikasi (hanya path internal yang diizinkan).
  */
 
-const VERSION = "v4";
+const VERSION = "v5";
 const STATIC_CACHE = `hb-wallet-static-${VERSION}`;
 const PAGE_CACHE = `hb-wallet-pages-${VERSION}`;
 const OFFLINE_URL = "/offline";
@@ -40,6 +41,19 @@ const APP_PAGES = new Set([
   "/impor",
   "/pengaturan",
 ]);
+
+// Detail/edit transaksi dan detail dompet memakai ID UUID; halaman yang pernah
+// dibuka online ikut disimpan agar bisa dibuka kembali saat offline.
+const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const DYNAMIC_APP_PAGES = [
+  new RegExp(`^/transaksi/${UUID_PATTERN}$`, "i"),
+  new RegExp(`^/transaksi/${UUID_PATTERN}/edit$`, "i"),
+  new RegExp(`^/dompet/${UUID_PATTERN}$`, "i"),
+];
+
+function isAppPage(pathname) {
+  return APP_PAGES.has(pathname) || DYNAMIC_APP_PAGES.some((pattern) => pattern.test(pathname));
+}
 
 const PRECACHE_URLS = [
   OFFLINE_URL,
@@ -113,7 +127,7 @@ async function networkFirstPage(request, url) {
     } catch {
       finalPath = "";
     }
-    if (isCacheable(response) && APP_PAGES.has(url.pathname) && finalPath === url.pathname) {
+    if (isCacheable(response) && isAppPage(url.pathname) && finalPath === url.pathname) {
       const copy = response.clone();
       caches.open(PAGE_CACHE).then((cache) => cache.put(url.pathname, copy)).catch(() => undefined);
     }
