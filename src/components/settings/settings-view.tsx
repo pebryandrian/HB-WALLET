@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { useThemePreference } from "@/components/theme/use-theme-preference";
 import { PushSettings } from "@/components/notifications/push-settings";
 import { AppLockSettings } from "@/components/lock/app-lock";
+import { BackupRestore } from "@/components/settings/backup-restore";
 import { clearSessionLocalData } from "@/components/offline/clear-session-local-data";
 import { DangerZone } from "@/components/settings/danger-zone";
 import { Button } from "@/components/ui/button";
@@ -70,7 +71,7 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
   const [prefMessage, setPrefMessage] = useState<string | null>(null);
   const [savingPrefs, startSavingPrefs] = useTransition();
 
-  function togglePref(key: "budget" | "daily" | "recurring" | "debt") {
+  function togglePref(key: "budget" | "daily" | "recurring" | "debt" | "hideAmounts") {
     const next = { ...prefs, [key]: !prefs[key] };
     setPrefs(next);
     setPrefMessage(null);
@@ -167,6 +168,8 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
 
       <AppLockSettings />
 
+      <BackupRestore />
+
       {/* Notifications */}
       <section className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">
         <p className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-muted uppercase">
@@ -230,6 +233,22 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
               checked={prefs.debt}
               disabled={savingPrefs}
               onChange={() => togglePref("debt")}
+              className="size-5 accent-[var(--fg)]"
+            />
+          </label>
+          <label className="flex min-h-12 items-center justify-between gap-3 py-2.5">
+            <span>
+              <span className="block text-sm font-semibold text-fg">Sembunyikan nominal di notifikasi</span>
+              <span className="mt-0.5 block text-xs text-muted">
+                Isi notifikasi (in-app &amp; push) tidak menampilkan angka rupiah, aman terlihat di
+                layar kunci.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={prefs.hideAmounts}
+              disabled={savingPrefs}
+              onChange={() => togglePref("hideAmounts")}
               className="size-5 accent-[var(--fg)]"
             />
           </label>

@@ -28,9 +28,12 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | **Transaksi** | Catat/ubah/detail, riwayat + cari + filter, soft delete + undo |
 | **Budget** | Total & per kategori, rollover, progress berwarna, ringkasan aturan 50/30/20 (porsi bisa diubah, default 50/30/20), tombol **Isi budget dari 50/30/20** untuk membuat batas kategori + total otomatis dari pemasukan periode |
 | **Mode privasi (sembunyikan saldo)** | Tombol mata di header semua halaman: semua nominal diganti `Rp•••••` tanpa mengubah data; preferensi perangkat di `localStorage` + cookie `hb-privacy`, diterapkan skrip inline sebelum paint sehingga angka asli tidak berkedip saat muat ulang |
-| **Kunci aplikasi (PIN)** | PIN 4–6 angka lewat PBKDF2-SHA256 + salt (hanya hash tersimpan di perangkat, tanpa server); layar kunci menutupi isi aplikasi saat dibuka / kembali dari latar belakang setelah batas waktu (1–30 menit atau langsung), tombol cepat **Kunci sekarang** di header + kunci otomatis & ganti/matikan PIN di Pengaturan, isi disembunyikan di app switcher, jalur "Lupa PIN? Keluar & hapus kunci"; keluar akun otomatis mencabut kunci |
+| **Kunci aplikasi (PIN)** | PIN 4–6 angka lewat PBKDF2-SHA256 + salt (hanya hash tersimpan di perangkat, tanpa server); layar kunci menutupi isi aplikasi saat dibuka / kembali dari latar belakang setelah batas waktu (1–30 menit atau langsung), jeda 30 detik setelah 5× PIN salah, tombol cepat **Kunci sekarang** di header + kunci otomatis & ganti/matikan PIN di Pengaturan, isi disembunyikan di app switcher, jalur "Lupa PIN? Keluar & hapus kunci"; keluar akun otomatis mencabut kunci |
 | **Laporan bulanan cetak / PDF** | Halaman `/laporan/cetak` (tautan "Cetak laporan bulanan" di Statistik + navigasi bulan): ringkasan pemasukan/pengeluaran/selisih, saldo & kekayaan bersih, budget total + per kategori, aturan 50/30/20, rincian pengeluaran/pemasukan per kategori; tombol **Cetak / Simpan PDF** memakai dialog cetak browser + CSS `@media print` (tanpa library) |
 | **Template budget 50/30/20 dengan pratinjau** | Di `/budget` tombol **Lihat pratinjau** menampilkan rincian batas tiap kategori + total sebelum **Terapkan template 50/30/20**; langkah Budget di onboarding memakai template yang sama dari pemasukan bulanan yang diisi pengguna (atau budget total manual) |
+| **Cadangan & pulihkan (JSON)** | Di Pengaturan: **Unduh backup (JSON)** (`GET /api/backup`, semua dompet/kategori/transaksi/budget/tujuan/utang/aset/aturan berulang) dan **Pulihkan dari file backup** setelah konfirmasi; ID & relasi dipetakan ulang sehingga aman untuk akun mana pun; preferensi akun & budget bersama tidak ikut |
+| **Notifikasi tanpa nominal** | Preferensi akun "Sembunyikan nominal di notifikasi" (default aktif): isi notifikasi/push tidak memuat angka rupiah, aman di layar kunci |
+| **Keamanan HTTP** | Header `Content-Security-Policy` (script/style inline khusus skrip pra-paint & React, connect hanya self + Supabase, form-action self + Google OAuth), `Permissions-Policy`, `Cross-Origin-Opener-Policy`, HSTS (produksi), `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` di `next.config.ts` |
 | **Dashboard** | Saldo, sisa budget, transaksi terakhir, breakdown kategori |
 | **Statistik** | Ringkasan, tren harian, perbandingan periode, kebocoran kecil |
 | **Pengaturan** | Profil, tanggal gajian, tema, ubah password, keluar |
@@ -388,6 +391,8 @@ tests/onboarding-wizard.test.ts   # pratinjau 50/30/20 live di langkah Budget on
 tests/onboarding-loader.test.ts   # kategori template onboarding + fallback migrasi 0014
 tests/app-lock.test.ts            # kunci aplikasi PIN: hash PBKDF2, buka/kunci, ganti/matikan, gate & pengaturan
 tests/print-button.test.ts        # tombol cetak laporan memanggil window.print + atribut anti-cetak
+tests/security-headers.test.ts    # header keamanan global: CSP, Permissions-Policy, COOP, baseline
+tests/backup.test.ts              # ekspor & pulihkan backup JSON: isolasi pengguna, pemetaan ulang ID, validasi
 tests/privacy.test.ts             # mode privasi: toggle, persistensi, masking nominal & teks notifikasi
 tests/assets.test.ts             # ringkasan aset + rumus kekayaan bersih (dompet + aset + piutang − utang)
 tests/assets-actions.test.ts     # CRUD aset, isolasi pengguna, loader /aset & Beranda, fallback migrasi 0015
@@ -653,7 +658,10 @@ tidak bergantung pada zona waktu mesin.
 27. ~~**Polish kunci aplikasi** — tombol "Kunci sekarang" di header, jalur "Lupa PIN?" di layar kunci, isi disembunyikan saat app switcher~~ ✅ selesai
 28. ~~**Pratinjau 50/30/20 di onboarding** — rincian budget per kategori muncul langsung saat pemasukan diisi~~ ✅ selesai
 29. ~~**Laporan bulanan cetak / Simpan PDF** — halaman `/laporan/cetak` + CSS cetak tanpa library~~ ✅ selesai
-30. **Langkah berikutnya** — setoran otomatis tujuan tabungan bulanan (butuh migrasi kecil), antrean offline edit/hapus, atau rilis Play Store saat biaya tersedia
+30. ~~**Privasi notifikasi & kunci PIN** — preferensi "Sembunyikan nominal di notifikasi" (default aktif), jeda 30 detik setelah 5× PIN salah~~ ✅ selesai
+31. ~~**Keamanan HTTP** — CSP, Permissions-Policy, COOP, HSTS di `next.config.ts`~~ ✅ selesai
+32. ~~**Cadangan & pulihkan JSON** — unduh `/api/backup`, pulihkan dari file dengan konfirmasi & pemetaan ulang ID~~ ✅ selesai
+33. **Langkah berikutnya** — setoran otomatis tujuan tabungan bulanan (butuh migrasi kecil), antrean offline edit/hapus, atau rilis Play Store saat biaya tersedia
 
 Semua tabel di skema dan fitur inti sudah lengkap; sisa pekerjaan bersifat distribusi & uji
 perangkat.
