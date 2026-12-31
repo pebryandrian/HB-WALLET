@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { getCurrentUser } from "@/lib/auth/session";
 import { mapDbError } from "@/lib/errors";
+import { isMissingAutoSaveColumn } from "@/lib/goals/auto-save";
 import { backupFileSchema } from "./schema";
 
 export type RestoreBackupState = { ok?: boolean; message?: string } | undefined;
@@ -147,18 +148,37 @@ export async function restoreBackup(rawJson: string): Promise<RestoreBackupState
   }
 
   if (data.goals.length > 0) {
-    const { error } = await supabase.from("goals").insert(
-      data.goals.map((g) => ({
-        id: newId(),
-        user_id: userId,
+    const goalRows = data.goals.map((g) => ({
+      id: newId(),
+      user_id: userId,
+      name: g.name,
+      target_amount: g.target_amount,
+      target_date: g.target_date,
+      wallet_id: g.wallet_id ? (walletMap.get(g.wallet_id) ?? null) : null,
+      archived: g.archived,
+      saved_amount: g.saved_amount,
+      auto_save_amount: g.auto_save_amount,
+      auto_save_day: g.auto_save_day,
+      auto_save_wallet_id: g.auto_save_wallet_id
+        ? (walletMap.get(g.auto_save_wallet_id) ?? null)
+        : null,
+      auto_save_last_month: null,
+    }));
+    let { error } = await supabase.from("goals").insert(goalRows);
+    if (error && isMissingAutoSaveColumn(error)) {
+      // Sebelum migrasi 0016: pulihkan tujuan tanpa konfigurasi auto-save.
+      const legacyRows = goalRows.map((g) => ({
+        id: g.id,
+        user_id: g.user_id,
         name: g.name,
         target_amount: g.target_amount,
         target_date: g.target_date,
-        wallet_id: g.wallet_id ? (walletMap.get(g.wallet_id) ?? null) : null,
+        wallet_id: g.wallet_id,
         archived: g.archived,
         saved_amount: g.saved_amount,
-      })),
-    );
+      }));
+      ({ error } = await supabase.from("goals").insert(legacyRows));
+    }
     if (error) return { ok: false, message: mapDbError(error, "Gagal memulihkan tujuan tabungan.") };
   }
 

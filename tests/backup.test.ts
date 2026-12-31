@@ -79,7 +79,7 @@ function baseTables(): Record<string, Row[]> {
       },
     ],
     goals: [
-      { id: "g1", user_id: USER_ID, name: "Dana darurat", target_amount: 5_000_000, target_date: null, wallet_id: WALLET_ID, archived: false, saved_amount: 500_000 },
+      { id: "g1", user_id: USER_ID, name: "Dana darurat", target_amount: 5_000_000, target_date: null, wallet_id: WALLET_ID, archived: false, saved_amount: 500_000, auto_save_amount: 500_000, auto_save_day: 10, auto_save_wallet_id: WALLET_ID, auto_save_last_month: null },
     ],
     debts: [
       { id: "d1", user_id: USER_ID, kind: "debt", counterparty: "Budi", amount: 100_000, due_date: null, settled_at: null, note: null },
@@ -162,6 +162,12 @@ describe("backup export", () => {
     expect(backup.data.transactions.map((t) => t.id)).toEqual([TX_ID]);
     expect(backup.data.budgets).toHaveLength(1);
     expect(backup.data.goals).toHaveLength(1);
+    expect(backup.data.goals[0]).toMatchObject({
+      saved_amount: 500_000,
+      auto_save_amount: 500_000,
+      auto_save_day: 10,
+      auto_save_wallet_id: WALLET_ID,
+    });
     expect(backup.data.debts).toHaveLength(1);
     expect(backup.data.assets).toHaveLength(1);
     expect(backup.data.recurring_rules[0].template.wallet_id).toBe(WALLET_ID);
@@ -228,6 +234,45 @@ describe("restoreBackup", () => {
 
     state.current = { userId: null, supabase: fake.supabase };
     expect((await restoreBackup(JSON.stringify(backupFile())))?.message).toMatch(/sesi habis/i);
+  });
+
+  it("remaps goal auto-save source wallets and resets the last processed month", async () => {
+    const fake = setup();
+    const file = backupFile();
+    file.data.wallets.push({
+      id: "old-wallet-2",
+      name: "BCA",
+      type: "bank",
+      initial_balance: 0,
+      color: null,
+      archived: false,
+    });
+    file.data.goals.push({
+      id: "old-goal",
+      name: "Liburan",
+      target_amount: 5_000_000,
+      target_date: null,
+      wallet_id: "old-wallet",
+      archived: false,
+      saved_amount: 100_000,
+      auto_save_amount: 500_000,
+      auto_save_day: 5,
+      auto_save_wallet_id: "old-wallet-2",
+    });
+    const res = await restoreBackup(JSON.stringify(file));
+    expect(res?.ok).toBe(true);
+
+    const ownWallets = fake.tables.wallets.filter((w) => w.user_id === USER_ID);
+    const ownGoals = fake.tables.goals.filter((g) => g.user_id === USER_ID);
+    expect(ownGoals).toHaveLength(1);
+    expect(ownGoals[0]).toMatchObject({
+      name: "Liburan",
+      auto_save_amount: 500_000,
+      auto_save_day: 5,
+      auto_save_last_month: null,
+    });
+    expect(ownGoals[0].wallet_id).toBe(ownWallets.find((w) => w.name === "Tunai")?.id);
+    expect(ownGoals[0].auto_save_wallet_id).toBe(ownWallets.find((w) => w.name === "BCA")?.id);
   });
 
   it("skips rows whose parent references are missing in the backup", async () => {

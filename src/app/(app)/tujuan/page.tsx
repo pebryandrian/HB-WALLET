@@ -28,9 +28,16 @@ async function GoalsContent() {
   const { supabase, user } = await getCurrentUser();
   if (!user) redirect("/masuk");
 
-  const { goals, wallets } = await getGoalsPageData(supabase, user.id);
+  const { goals, wallets, autoSaveAvailable } = await getGoalsPageData(supabase, user.id);
 
-  return <GoalsManager goals={goals} wallets={wallets} todayISO={toISODate(todayOf())} />;
+  return (
+    <GoalsManager
+      goals={goals}
+      wallets={wallets}
+      todayISO={toISODate(todayOf())}
+      autoSaveAvailable={autoSaveAvailable}
+    />
+  );
 }
 
 function GoalsSkeleton() {

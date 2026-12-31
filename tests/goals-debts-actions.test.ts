@@ -10,6 +10,7 @@ const DEBT_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const DEBT_FOREIGN = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const RECEIVABLE_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const WALLET_SOURCE = "44444444-4444-4444-8444-444444444444";
+const WALLET_ARCHIVED = "88888888-8888-4888-8888-888888888888";
 const EXPENSE_CAT = "55555555-5555-4555-8555-555555555555";
 const INCOME_CAT = "66666666-6666-4666-8666-666666666666";
 const FOREIGN_CAT = "77777777-7777-4777-8777-777777777777";
@@ -29,6 +30,7 @@ import {
   createGoal,
   deleteGoal,
   depositGoal,
+  runGoalAutoSaveNow,
   setGoalArchived,
   updateGoal,
 } from "@/lib/goals/actions";
@@ -55,10 +57,14 @@ function baseTables(): Record<string, Row[]> {
         user_id: USER_ID,
         name: "Dana darurat",
         target_amount: 5_000_000,
-        saved_amount: 1_000_000,
         target_date: "2027-06-01",
         wallet_id: WALLET_ID,
         archived: false,
+        saved_amount: 1_000_000,
+        auto_save_amount: 0,
+        auto_save_day: 1,
+        auto_save_wallet_id: null,
+        auto_save_last_month: null,
         created_at: "2026-12-01T00:00:00.000Z",
       },
       {
@@ -70,6 +76,10 @@ function baseTables(): Record<string, Row[]> {
         target_date: null,
         wallet_id: null,
         archived: false,
+        auto_save_amount: 0,
+        auto_save_day: 1,
+        auto_save_wallet_id: null,
+        auto_save_last_month: null,
         created_at: "2026-12-01T00:00:00.000Z",
       },
     ],
@@ -119,15 +129,16 @@ beforeEach(() => {
   state.current = null;
 });
 
+const validGoal = (overrides: Record<string, string> = {}) =>
+  form({
+    name: "Laptop baru",
+    target_amount: "12000000",
+    target_date: "2027-06-30",
+    wallet_id: WALLET_ID,
+    ...overrides,
+  });
+
 describe("goal actions", () => {
-  const validGoal = (overrides: Record<string, string> = {}) =>
-    form({
-      name: "Laptop baru",
-      target_amount: "12000000",
-      target_date: "2027-06-30",
-      wallet_id: WALLET_ID,
-      ...overrides,
-    });
 
   it("creates a goal with saved_amount 0", async () => {
     const fake = setup();
@@ -453,6 +464,125 @@ describe("goals & debts loaders", () => {
     expect(data.goals[0].saved_amount).toBe(1_000_000);
   });
 
+  it("stores monthly auto-save settings and defaults them when omitted", async () => {
+    const fake = setup();
+    const configured = await createGoal(
+      undefined,
+      validGoal({
+        auto_save_amount: "500000",
+        auto_save_day: "15",
+        auto_save_wallet_id: WALLET_SOURCE,
+      }),
+    );
+    expect(configured?.ok).toBe(true);
+    expect(fake.tables.goals.at(-1)).toMatchObject({
+      auto_save_amount: 500_000,
+      auto_save_day: 15,
+      auto_save_wallet_id: WALLET_SOURCE,
+    });
+
+    const plain = await createGoal(undefined, validGoal({ name: "Tanpa auto" }));
+    expect(plain?.ok).toBe(true);
+    expect(fake.tables.goals.at(-1)).toMatchObject({
+      auto_save_amount: 0,
+      auto_save_day: 1,
+      auto_save_wallet_id: null,
+    });
+  });
+
+  it("validates auto-save amount, day, destination wallet, and source wallet", async () => {
+    const tables = baseTables();
+    tables.wallets.push({ id: WALLET_ARCHIVED, user_id: USER_ID, name: "Arsip", archived: true });
+    const fake = setup(tables);
+
+    const bad = await createGoal(
+      undefined,
+      validGoal({
+        auto_save_amount: "500",
+        auto_save_day: "31",
+        auto_save_wallet_id: WALLET_ID,
+      }),
+    );
+    expect(bad?.fields?.auto_save_amount).toEqual(expect.any(String));
+    expect(bad?.fields?.auto_save_day).toEqual(expect.any(String));
+    expect(bad?.fields?.auto_save_wallet_id).toMatch(/berbeda/i);
+
+    const noGoalWallet = await createGoal(
+      undefined,
+      validGoal({ wallet_id: "", auto_save_amount: "500000", auto_save_wallet_id: WALLET_SOURCE }),
+    );
+    expect(noGoalWallet?.fields?.auto_save_wallet_id).toMatch(/tautkan tujuan/i);
+
+    const archivedSource = await createGoal(
+      undefined,
+      validGoal({
+        auto_save_amount: "500000",
+        auto_save_wallet_id: WALLET_ARCHIVED,
+      }),
+    );
+    expect(archivedSource?.fields?.auto_save_wallet_id).toMatch(/diarsipkan/i);
+
+    const foreignSource = await createGoal(
+      undefined,
+      validGoal({
+        auto_save_amount: "500000",
+        auto_save_wallet_id: WALLET_FOREIGN,
+      }),
+    );
+    expect(foreignSource?.fields?.auto_save_wallet_id).toMatch(/tidak ditemukan/i);
+    expect(fake.tables.goals.filter((g) => g.user_id === USER_ID && g.name === "Laptop baru")).toHaveLength(0);
+  });
+
+  it("updates auto-save settings on an owned goal", async () => {
+    const fake = setup();
+    const res = await updateGoal(
+      undefined,
+      validGoal({
+        id: GOAL_ID,
+        auto_save_amount: "750000",
+        auto_save_day: "10",
+        auto_save_wallet_id: WALLET_SOURCE,
+      }),
+    );
+    expect(res?.ok).toBe(true);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_ID)).toMatchObject({
+      auto_save_amount: 750_000,
+      auto_save_day: 10,
+      auto_save_wallet_id: WALLET_SOURCE,
+    });
+  });
+
+  it("runs due goal auto-saves for the current user", async () => {
+    const tables = baseTables();
+    tables.goals[0] = {
+      ...tables.goals[0],
+      saved_amount: 1_000_000,
+      auto_save_amount: 500_000,
+      auto_save_day: 1,
+      auto_save_wallet_id: WALLET_SOURCE,
+    };
+    const fake = setup(tables);
+    const res = await runGoalAutoSaveNow();
+    expect(res?.ok).toBe(true);
+    expect(res?.message).toMatch(/1 setoran otomatis dicatat/i);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_ID)?.saved_amount).toBe(1_500_000);
+    expect(fake.tables.goals.find((g) => g.id === GOAL_ID)?.auto_save_last_month).toEqual(
+      expect.stringMatching(/^\d{4}-\d{2}-01$/),
+    );
+    expect(fake.tables.transactions).toHaveLength(1);
+
+    const again = await runGoalAutoSaveNow();
+    expect(again?.ok).toBe(true);
+    expect(again?.message).toMatch(/tidak ada setoran otomatis/i);
+    expect(fake.tables.transactions).toHaveLength(1);
+  });
+
+  it("reports session expiry for goal auto-save", async () => {
+    const fake = setup();
+    state.current = { userId: null, supabase: fake.supabase };
+    expect((await runGoalAutoSaveNow())?.message).toMatch(/sesi habis/i);
+  });
+
   it("falls back to saved_amount 0 when migration 0009 is not applied yet", async () => {
     const fake = setup();
     const originalFrom = (fake.supabase as { from: (table: string) => unknown }).from;
@@ -482,6 +612,42 @@ describe("goals & debts loaders", () => {
     const data = await getGoalsPageData(fake.supabase as never, USER_ID);
     expect(data.goals).toHaveLength(1);
     expect(data.goals[0].saved_amount).toBe(0);
+  });
+
+  it("falls back to default auto-save settings when migration 0016 is not applied yet", async () => {
+    const fake = setup();
+    const originalFrom = (fake.supabase as { from: (table: string) => unknown }).from;
+    (fake.supabase as { from: (table: string) => unknown }).from = (table: string) => {
+      const builder = originalFrom(table) as Record<string, unknown>;
+      if (table !== "goals") return builder;
+      const select = builder.select as (cols?: string) => unknown;
+      builder.select = (cols?: string) => {
+        if (cols?.includes("auto_save_amount")) {
+          // Simulate Postgres rejecting the unknown auto-save columns.
+          const failing = {
+            eq: () => failing,
+            order: () => failing,
+            then: (resolve: (v: unknown) => unknown) =>
+              Promise.resolve({
+                data: null,
+                error: { code: "42703", message: 'column "auto_save_amount" does not exist' },
+              }).then(resolve),
+          };
+          return failing;
+        }
+        return select(cols);
+      };
+      return builder;
+    };
+    const data = await getGoalsPageData(fake.supabase as never, USER_ID);
+    expect(data.autoSaveAvailable).toBe(false);
+    expect(data.goals).toHaveLength(1);
+    expect(data.goals[0]).toMatchObject({
+      auto_save_amount: 0,
+      auto_save_day: 1,
+      auto_save_wallet_id: null,
+      auto_save_last_month: null,
+    });
   });
 
   it("sorts the caller's debts: open first (newest first), then settled", async () => {

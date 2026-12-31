@@ -1,5 +1,6 @@
 import { assertNoDbError, isMissingBucketColumn, isMissingMigrationObject } from "@/lib/errors";
 import { normalizeBucket } from "@/lib/finance/buckets";
+import { isMissingAutoSaveColumn } from "@/lib/goals/auto-save";
 import {
   BACKUP_APP_ID,
   BACKUP_VERSION,
@@ -53,7 +54,9 @@ export async function buildBackup(supabase: SB, userId: string): Promise<BackupF
       .order("date"),
     supabase
       .from("goals")
-      .select("id, name, target_amount, target_date, wallet_id, archived, saved_amount")
+      .select(
+        "id, name, target_amount, target_date, wallet_id, archived, saved_amount, auto_save_amount, auto_save_day, auto_save_wallet_id",
+      )
       .eq("user_id", userId)
       .order("created_at"),
     supabase
@@ -99,7 +102,6 @@ export async function buildBackup(supabase: SB, userId: string): Promise<BackupF
   assertNoDbError(categoryError, "backup categories");
   assertNoDbError(budgetRes.error, "backup budgets");
   assertNoDbError(txRes.error, "backup transactions");
-  assertNoDbError(goalRes.error, "backup goals");
   assertNoDbError(debtRes.error, "backup debts");
   assertNoDbError(ruleRes.error, "backup recurring rules");
   // Tabel assets opsional (migrasi 0015 belum diterapkan).
@@ -107,6 +109,23 @@ export async function buildBackup(supabase: SB, userId: string): Promise<BackupF
     assertNoDbError(assetRes.error, "backup assets");
   }
   const assetRows = assetRes.error ? [] : (assetRes.data ?? []);
+
+  // Kolom auto-save tujuan opsional (migrasi 0016 belum diterapkan).
+  let goalRows: Row[] = [];
+  let goalAutoSaveAvailable = true;
+  if (goalRes.error && isMissingAutoSaveColumn(goalRes.error)) {
+    goalAutoSaveAvailable = false;
+    const retry = await supabase
+      .from("goals")
+      .select("id, name, target_amount, target_date, wallet_id, archived, saved_amount")
+      .eq("user_id", userId)
+      .order("created_at");
+    assertNoDbError(retry.error, "backup goals");
+    goalRows = (retry.data ?? []) as Row[];
+  } else {
+    assertNoDbError(goalRes.error, "backup goals");
+    goalRows = (goalRes.data ?? []) as Row[];
+  }
 
   const wallets: BackupWallet[] = ((walletRes.data ?? []) as Row[]).map((row) => ({
     id: String(row.id),
@@ -151,7 +170,7 @@ export async function buildBackup(supabase: SB, userId: string): Promise<BackupF
     recurring_id: textOrNull(row.recurring_id),
   }));
 
-  const goals: BackupGoal[] = ((goalRes.data ?? []) as Row[]).map((row) => ({
+  const goals: BackupGoal[] = goalRows.map((row) => ({
     id: String(row.id),
     name: String(row.name),
     target_amount: num(row.target_amount),
@@ -159,6 +178,9 @@ export async function buildBackup(supabase: SB, userId: string): Promise<BackupF
     wallet_id: textOrNull(row.wallet_id),
     archived: Boolean(row.archived),
     saved_amount: num(row.saved_amount),
+    auto_save_amount: goalAutoSaveAvailable ? num(row.auto_save_amount) : 0,
+    auto_save_day: goalAutoSaveAvailable ? Number(row.auto_save_day ?? 1) : 1,
+    auto_save_wallet_id: goalAutoSaveAvailable ? textOrNull(row.auto_save_wallet_id) : null,
   }));
 
   const debts: BackupDebt[] = ((debtRes.data ?? []) as Row[]).map((row) => ({

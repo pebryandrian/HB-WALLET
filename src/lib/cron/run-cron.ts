@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 
+import { autoSaveGoalsDue } from "@/lib/goals/auto-save";
 import { generateNotifications } from "@/lib/notifications/generate";
 import type { Database } from "@/types/db";
 
@@ -10,7 +11,9 @@ import type { Database } from "@/types/db";
  * Tugasnya, semuanya idempoten:
  * 1. Menjalankan aturan transaksi berulang yang jatuh tempo untuk semua user
  *    (`run_due_recurring` dicabut dari anon/authenticated, jadi lewat service role).
- * 2. Membuat notifikasi yang belum ada untuk tiap user: ambang budget 80%/100%
+ * 2. Memproses setoran otomatis tujuan tabungan bulanan yang jatuh tempo untuk
+ *    tiap user (sekali per bulan per tujuan, lihat `autoSaveGoalsDue`).
+ * 3. Membuat notifikasi yang belum ada untuk tiap user: ambang budget 80%/100%
  *    (bila preferensi `budget` aktif), pengingat tagihan rutin, pengingat
  *    jatuh tempo utang/piutang (bila preferensi `debt` aktif), dan pengingat
  *    catat harian (bila preferensi `daily` aktif dan belum ada transaksi hari ini).
@@ -28,6 +31,8 @@ export interface CronSummary {
   ok: boolean;
   /** Jumlah transaksi yang dibuat oleh penjalan aturan berulang. */
   recurringInserted: number;
+  /** Jumlah setoran otomatis tujuan tabungan yang dicatat. */
+  goalAutoSaves: number;
   usersProcessed: number;
   usersFailed: number;
   notificationsCreated: number;
@@ -46,6 +51,14 @@ export interface RunCronOptions {
    * dengan service role; dapat diganti di unit test atau pemanggil lain.
    */
   notify?: (userId: string, day: Date, todayISO: string) => Promise<{ created: number }>;
+  /**
+   * Pemroses setoran otomatis tujuan tabungan per pengguna. Default memanggil
+   * `autoSaveGoalsDue` dengan service role.
+   */
+  autoSave?: (
+    userId: string,
+    todayISO: string,
+  ) => Promise<{ applied: number; unavailable?: boolean }>;
 }
 
 export type RunCronResult =
@@ -56,6 +69,7 @@ function emptySummary(now: Date): CronSummary {
   return {
     ok: false,
     recurringInserted: 0,
+    goalAutoSaves: 0,
     usersProcessed: 0,
     usersFailed: 0,
     notificationsCreated: 0,
@@ -148,14 +162,20 @@ export async function runCron(options: RunCronOptions = {}): Promise<RunCronResu
     summary.error = "recurring network";
   }
 
-  // 2. Buat notifikasi (budget, tagihan rutin, pengingat catat harian) per pengguna.
+  // 2. Setoran otomatis tujuan tabungan + notifikasi per pengguna.
   let notify = options.notify;
-  if (!notify) {
+  let autoSave = options.autoSave;
+  if (!notify || !autoSave) {
     const admin = createClient<Database>(base, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    notify = (userId, when, iso) =>
-      generateNotifications(admin, userId, when, { dailyReminder: true, todayISO: iso });
+    if (!notify) {
+      notify = (userId, when, iso) =>
+        generateNotifications(admin, userId, when, { dailyReminder: true, todayISO: iso });
+    }
+    if (!autoSave) {
+      autoSave = (userId, iso) => autoSaveGoalsDue(admin, userId, iso);
+    }
   }
 
   const listed = await fetchOnboardedUserIds(base, serviceKey, fetchImpl);
@@ -169,15 +189,24 @@ export async function runCron(options: RunCronOptions = {}): Promise<RunCronResu
   const day = new Date(`${todayISO}T00:00:00.000Z`);
 
   let notificationsCreated = 0;
+  let goalAutoSaves = 0;
+  let autoSaveFailed = false;
   for (let i = 0; i < listed.ids.length; i += CONCURRENCY) {
     const batch = listed.ids.slice(i, i + CONCURRENCY);
     const results = await Promise.all(
       batch.map(async (userId) => {
+        let goalSaved = 0;
+        try {
+          const auto = await autoSave(userId, todayISO);
+          goalSaved = auto.applied;
+        } catch {
+          autoSaveFailed = true;
+        }
         try {
           const { created } = await notify(userId, day, todayISO);
-          return { ok: true as const, created };
+          return { ok: true as const, created, goalSaved };
         } catch {
-          return { ok: false as const, created: 0 };
+          return { ok: false as const, created: 0, goalSaved };
         }
       }),
     );
@@ -188,9 +217,12 @@ export async function runCron(options: RunCronOptions = {}): Promise<RunCronResu
       } else {
         summary.usersFailed += 1;
       }
+      goalAutoSaves += result.goalSaved;
     }
   }
   summary.notificationsCreated = notificationsCreated;
+  summary.goalAutoSaves = goalAutoSaves;
+  if (autoSaveFailed) summary.error = summary.error ?? "goal auto save";
   summary.ok = !summary.error;
 
   return { ok: true, status: 200, summary };

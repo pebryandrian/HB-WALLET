@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { Archive, CalendarClock, Pencil, Plus, RotateCcw, Target, Trash2, Wallet as WalletIcon } from "lucide-react";
+import { Archive, CalendarClock, Pencil, Play, Plus, Repeat, RotateCcw, Target, Trash2, Wallet as WalletIcon } from "lucide-react";
 
 import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,7 @@ import {
   createGoal,
   deleteGoal,
   depositGoal,
+  runGoalAutoSaveNow,
   setGoalArchived,
   updateGoal,
   type GoalState,
@@ -39,6 +40,10 @@ export type GoalRow = {
   wallet_id: string | null;
   archived: boolean;
   saved_amount: number;
+  auto_save_amount?: number;
+  auto_save_day?: number;
+  auto_save_wallet_id?: string | null;
+  auto_save_last_month?: string | null;
 };
 
 const STATUS_BLOCK: Record<ReturnType<typeof goalStatus>, string> = {
@@ -63,14 +68,17 @@ function GoalFields({
   goal,
   wallets,
   todayISO,
+  autoSaveAvailable = true,
 }: {
   goal?: GoalRow;
   wallets: WalletOption[];
   todayISO: string;
+  autoSaveAvailable?: boolean;
 }) {
   const suffix = goal?.id ?? "baru";
   const [targetDate, setTargetDate] = useState(goal?.target_date ?? "");
   const [walletId, setWalletId] = useState(goal?.wallet_id ?? "");
+  const [autoSaveWalletId, setAutoSaveWalletId] = useState(goal?.auto_save_wallet_id ?? "");
   const activeWallets = wallets.filter((w) => !w.archived || w.id === goal?.wallet_id);
   const walletOptions = [
     { value: "", label: "Tanpa dompet", subtitle: "Tidak ditautkan ke dompet tertentu", icon: <WalletIcon className="size-4" aria-hidden /> },
@@ -81,6 +89,32 @@ function GoalFields({
       icon: <WalletIcon className="size-4" aria-hidden />,
     })),
   ];
+  // Sumber transfer auto-save harus dompet aktif lain (bukan dompet tujuan);
+  // dompet sumber lama yang sudah diarsipkan tetap ditampilkan agar bisa diganti.
+  const autoSourceWallets = walletId
+    ? wallets.filter(
+        (w) =>
+          (w.id !== walletId || w.id === goal?.auto_save_wallet_id) &&
+          (!w.archived || w.id === goal?.auto_save_wallet_id),
+      )
+    : [];
+  const autoSourceOptions = [
+    {
+      value: "",
+      label: "Tanpa catat transfer",
+      subtitle: "Hanya menambah progres tujuan",
+      icon: <WalletIcon className="size-4" aria-hidden />,
+    },
+    ...autoSourceWallets.map((w) => ({
+      value: w.id,
+      label: w.name,
+      subtitle: w.archived ? "Diarsipkan" : "Dompet sumber",
+      icon: <WalletIcon className="size-4" aria-hidden />,
+    })),
+  ];
+  const effectiveAutoWallet = autoSourceOptions.some((o) => o.value === autoSaveWalletId)
+    ? autoSaveWalletId
+    : "";
 
   return (
     <>
@@ -135,7 +169,10 @@ function GoalFields({
           id={`goal-wallet-${suffix}`}
           name="wallet_id"
           value={walletId}
-          onChange={setWalletId}
+          onChange={(next) => {
+            setWalletId(next);
+            if (!next || next === autoSaveWalletId) setAutoSaveWalletId("");
+          }}
           options={walletOptions}
           placeholder="Tanpa dompet"
           sheetTitle="Pilih dompet"
@@ -143,6 +180,61 @@ function GoalFields({
           emptyText="Belum ada dompet."
         />
       </Field>
+
+      {autoSaveAvailable ? (
+        <>
+          <Field
+            label="Setoran otomatis bulanan (opsional)"
+            htmlFor={`goal-auto-amount-${suffix}`}
+            hint="Isi 0 untuk menonaktifkan. Minimal Rp 1.000, diproses sekali tiap bulan pada tanggal yang dipilih."
+          >
+            <MoneyInput
+              id={`goal-auto-amount-${suffix}`}
+              name="auto_save_amount"
+              defaultValue={goal?.auto_save_amount ?? 0}
+              placeholder="500.000"
+            />
+          </Field>
+
+          <Field
+            label="Tanggal setoran otomatis"
+            htmlFor={`goal-auto-day-${suffix}`}
+            hint="Tanggal 1–28 setiap bulan."
+          >
+            <Input
+              id={`goal-auto-day-${suffix}`}
+              name="auto_save_day"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={28}
+              defaultValue={goal?.auto_save_day ?? 1}
+            />
+          </Field>
+
+          <Field
+            label="Ambil auto-save dari dompet (opsional)"
+            htmlFor={`goal-auto-wallet-${suffix}`}
+            hint={
+              walletId
+                ? `Bila dipilih, setoran otomatis dicatat sebagai transfer ke dompet tujuan. Dompet sumber harus berbeda dari dompet tujuan.`
+                : "Tautkan tujuan ke dompet dulu supaya setoran otomatis bisa dicatat sebagai transfer."
+            }
+          >
+            <OptionPicker
+              id={`goal-auto-wallet-${suffix}`}
+              name="auto_save_wallet_id"
+              value={effectiveAutoWallet}
+              onChange={setAutoSaveWalletId}
+              options={autoSourceOptions}
+              placeholder="Tanpa catat transfer"
+              sheetTitle="Pilih dompet sumber auto-save"
+              sheetSubtitle="Dompet yang dananya dipindahkan ke dompet tujuan."
+              emptyText="Belum ada dompet aktif."
+            />
+          </Field>
+        </>
+      ) : null}
     </>
   );
 }
@@ -162,7 +254,15 @@ function StateMessage({ state }: { state: GoalState }) {
   );
 }
 
-function CreateGoal({ wallets, todayISO }: { wallets: WalletOption[]; todayISO: string }) {
+function CreateGoal({
+  wallets,
+  todayISO,
+  autoSaveAvailable,
+}: {
+  wallets: WalletOption[];
+  todayISO: string;
+  autoSaveAvailable?: boolean;
+}) {
   const [state, action, pending] = useActionState(createGoal, undefined);
 
   return (
@@ -172,7 +272,7 @@ function CreateGoal({ wallets, todayISO }: { wallets: WalletOption[]; todayISO: 
       )}
     >
       <form action={action} className="flex flex-col gap-4 rounded-card border-2 border-border bg-surface p-5 shadow-nb">
-        <GoalFields wallets={wallets} todayISO={todayISO} />
+        <GoalFields wallets={wallets} todayISO={todayISO} autoSaveAvailable={autoSaveAvailable} />
         <StateMessage state={state} />
         <Button type="submit" size="lg" fullWidth loading={pending} leading={<Plus className="size-4" />}>
           Simpan tujuan
@@ -292,10 +392,12 @@ function GoalCard({
   goal,
   wallets,
   todayISO,
+  autoSaveAvailable,
 }: {
   goal: GoalRow;
   wallets: WalletOption[];
   todayISO: string;
+  autoSaveAvailable?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [depositing, setDepositing] = useState(false);
@@ -309,6 +411,14 @@ function GoalCard({
   const wallet = goal.wallet_id ? wallets.find((w) => w.id === goal.wallet_id) : null;
   const deadline = goalDeadlineLabel(goal.target_date, todayISO);
   const suggestion = goalMonthlySuggestion(goal, todayISO);
+  const autoAmount = goal.auto_save_amount ?? 0;
+  const autoDay = goal.auto_save_day ?? 1;
+  const autoSourceWallet = goal.auto_save_wallet_id
+    ? wallets.find((w) => w.id === goal.auto_save_wallet_id)
+    : null;
+  const autoProcessedThisMonth =
+    typeof goal.auto_save_last_month === "string" &&
+    goal.auto_save_last_month.slice(0, 7) === todayISO.slice(0, 7);
 
   function run(fn: () => Promise<GoalState>) {
     startTransition(async () => {
@@ -394,6 +504,16 @@ function GoalCard({
             Saran <Money amount={suggestion} />/bulan
           </span>
         ) : null}
+        {autoAmount > 0 ? (
+          <span className="inline-flex items-center gap-1.5">
+            <Repeat aria-hidden className="size-3.5" />
+            Auto-save <Money amount={autoAmount} /> tiap tgl {autoDay}
+            {autoSourceWallet
+              ? ` dari ${autoSourceWallet.name}${autoSourceWallet.archived ? " (arsip)" : ""}`
+              : ""}
+            {autoProcessedThisMonth ? " · sudah diproses bulan ini" : ""}
+          </span>
+        ) : null}
       </div>
 
       <div className="mt-3 flex flex-wrap gap-1.5">
@@ -451,7 +571,12 @@ function GoalCard({
 
       {editing ? (
         <form action={action} className="mt-4 flex flex-col gap-4 border-t-2 border-border pt-4">
-          <GoalFields goal={goal} wallets={wallets} todayISO={todayISO} />
+          <GoalFields
+            goal={goal}
+            wallets={wallets}
+            todayISO={todayISO}
+            autoSaveAvailable={autoSaveAvailable}
+          />
           <StateMessage state={state} />
           <Button type="submit" fullWidth loading={saving}>
             Simpan perubahan
@@ -466,16 +591,36 @@ export function GoalsManager({
   goals,
   wallets,
   todayISO,
+  autoSaveAvailable = true,
 }: {
   goals: GoalRow[];
   wallets: WalletOption[];
   todayISO: string;
+  autoSaveAvailable?: boolean;
 }) {
+  const [autoSaving, startAutoSave] = useTransition();
+  const [autoMessage, setAutoMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const active = goals.filter((g) => !g.archived);
   const archived = goals.filter((g) => g.archived);
   const totalTarget = active.reduce((sum, g) => sum + g.target_amount, 0);
   const totalSaved = active.reduce((sum, g) => sum + g.saved_amount, 0);
   const reached = active.filter((g) => goalStatus(g) === "tercapai").length;
+  const hasAutoSave = active.some((g) => (g.auto_save_amount ?? 0) > 0);
+
+  function runAutoSave() {
+    setAutoMessage(null);
+    startAutoSave(async () => {
+      try {
+        const res = await runGoalAutoSaveNow();
+        setAutoMessage({ ok: Boolean(res?.ok), text: res?.message ?? "Selesai." });
+      } catch {
+        setAutoMessage({
+          ok: false,
+          text: "Gagal memproses setoran otomatis. Periksa koneksi lalu coba lagi.",
+        });
+      }
+    });
+  }
 
   // Summary first; the create form and cards follow in 50 ms steps so the
   // page appears one block at a time (CSS-only, visible before hydration).
@@ -505,14 +650,65 @@ export function GoalsManager({
         </div>
       </section>
 
+      {!autoSaveAvailable ? (
+        <p
+          className="hb-enter rounded-xl border-2 border-border bg-block-orange px-3 py-2.5 text-xs font-semibold text-ink shadow-nb-xs"
+          role="note"
+        >
+          Setoran otomatis bulanan belum aktif. Terapkan migrasi 0016 di Supabase supaya
+          pengaturan auto-save bisa disimpan.
+        </p>
+      ) : null}
+
+      {hasAutoSave ? (
+        <div className="hb-enter space-y-2" style={enterDelay(40)}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={autoSaving}
+              loading={autoSaving}
+              onClick={runAutoSave}
+              leading={<Play aria-hidden className="size-4" />}
+            >
+              Proses setoran otomatis
+            </Button>
+            <span className="text-[11px] font-medium text-muted">
+              Setoran jatuh tempo bulan ini juga diproses otomatis oleh penjadwal harian.
+            </span>
+          </div>
+          {autoMessage ? (
+            <p
+              className={cn(
+                "rounded-xl border-2 border-border px-3 py-2 text-xs font-semibold shadow-nb-xs",
+                autoMessage.ok ? "bg-block-green text-ink" : "bg-block-red text-block-danger",
+              )}
+              role={autoMessage.ok ? "status" : "alert"}
+            >
+              {autoMessage.text}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="hb-enter" style={enterDelay(50)}>
-        <CreateGoal wallets={wallets} todayISO={todayISO} />
+        <CreateGoal
+          wallets={wallets}
+          todayISO={todayISO}
+          autoSaveAvailable={autoSaveAvailable}
+        />
       </div>
 
       {active.length > 0 ? (
         <ul className="hb-stagger space-y-4" style={enterDelay(100)}>
           {active.map((goal) => (
-            <GoalCard key={goal.id} goal={goal} wallets={wallets} todayISO={todayISO} />
+            <GoalCard
+              key={goal.id}
+              goal={goal}
+              wallets={wallets}
+              todayISO={todayISO}
+              autoSaveAvailable={autoSaveAvailable}
+            />
           ))}
         </ul>
       ) : (
@@ -528,7 +724,13 @@ export function GoalsManager({
           </summary>
           <ul className="mt-4 space-y-4">
             {archived.map((goal) => (
-              <GoalCard key={goal.id} goal={goal} wallets={wallets} todayISO={todayISO} />
+              <GoalCard
+                key={goal.id}
+                goal={goal}
+                wallets={wallets}
+                todayISO={todayISO}
+                autoSaveAvailable={autoSaveAvailable}
+              />
             ))}
           </ul>
         </details>

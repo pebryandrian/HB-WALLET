@@ -60,6 +60,9 @@ const goalSchema = z.object({
   wallet_id: z.string().min(1).nullable(),
   archived: z.boolean(),
   saved_amount: z.number().int().min(0),
+  auto_save_amount: z.number().int().min(0).default(0),
+  auto_save_day: z.number().int().min(1).max(28).default(1),
+  auto_save_wallet_id: z.string().min(1).nullable().default(null),
 });
 
 const debtSchema = z.object({

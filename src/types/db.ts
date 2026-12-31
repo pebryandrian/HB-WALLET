@@ -110,6 +110,14 @@ export type Goal = {
   archived: boolean;
   /** Jumlah yang sudah terkumpul (migrasi 0009). */
   saved_amount: number;
+  /** Setoran otomatis bulanan (migrasi 0016); 0 = nonaktif. */
+  auto_save_amount: number;
+  /** Tanggal jatuh tempo auto-save tiap bulan (1-28). */
+  auto_save_day: number;
+  /** Dompet sumber transfer auto-save (opsional). */
+  auto_save_wallet_id: string | null;
+  /** Bulan terakhir auto-save diproses (YYYY-MM-01), untuk idempotensi. */
+  auto_save_last_month: string | null;
   created_at: string;
 };
 
@@ -321,6 +329,10 @@ export type Database = {
           wallet_id?: string | null;
           archived?: boolean;
           saved_amount?: number;
+          auto_save_amount?: number;
+          auto_save_day?: number;
+          auto_save_wallet_id?: string | null;
+          auto_save_last_month?: string | null;
           id?: string;
         },
         Partial<Goal>

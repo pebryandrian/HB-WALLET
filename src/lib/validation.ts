@@ -216,16 +216,48 @@ export const signInSchema = z.object({
   password: z.string().min(1, "Password wajib diisi"),
 });
 
-export const goalSchema = z.object({
-  name: z.string().trim().min(1, "Nama tujuan wajib diisi").max(60, "Maksimal 60 karakter"),
-  target_amount: z
-    .number({ error: "Target harus angka" })
-    .int("Target harus bilangan bulat")
-    .min(1_000, "Target minimal Rp 1.000")
-    .max(MAX_AMOUNT, "Target terlalu besar"),
-  target_date: isoDate.nullable().optional(),
-  wallet_id: z.uuid("Dompet tidak valid").nullable().optional(),
-});
+export const goalSchema = z
+  .object({
+    name: z.string().trim().min(1, "Nama tujuan wajib diisi").max(60, "Maksimal 60 karakter"),
+    target_amount: z
+      .number({ error: "Target harus angka" })
+      .int("Target harus bilangan bulat")
+      .min(1_000, "Target minimal Rp 1.000")
+      .max(MAX_AMOUNT, "Target terlalu besar"),
+    target_date: isoDate.nullable().optional(),
+    wallet_id: z.uuid("Dompet tidak valid").nullable().optional(),
+    auto_save_amount: z
+      .number({ error: "Nominal auto-save harus angka" })
+      .int("Nominal auto-save harus bilangan bulat")
+      .min(0, "Nominal auto-save tidak boleh negatif")
+      .max(MAX_AMOUNT, "Nominal auto-save terlalu besar")
+      .refine((v) => v === 0 || v >= 1_000, "Minimal Rp 1.000")
+      .default(0),
+    auto_save_day: z
+      .number({ error: "Tanggal auto-save harus angka" })
+      .int("Tanggal auto-save harus bilangan bulat")
+      .min(1, "Tanggal minimal 1")
+      .max(28, "Tanggal maksimal 28")
+      .default(1),
+    auto_save_wallet_id: z.uuid("Dompet sumber tidak valid").nullable().optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.auto_save_amount > 0 && v.auto_save_wallet_id) {
+      if (!v.wallet_id) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["auto_save_wallet_id"],
+          message: "Tautkan tujuan ke dompet dulu supaya auto-save bisa dicatat sebagai transfer.",
+        });
+      } else if (v.auto_save_wallet_id === v.wallet_id) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["auto_save_wallet_id"],
+          message: "Dompet sumber harus berbeda dari dompet tujuan.",
+        });
+      }
+    }
+  });
 
 export const goalDepositSchema = z.object({
   amount: z

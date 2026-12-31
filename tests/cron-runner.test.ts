@@ -53,6 +53,7 @@ describe("runCron", () => {
     const notified: string[] = [];
     const days: Date[] = [];
     const isos: string[] = [];
+    const autoSaved: Array<{ userId: string; iso: string }> = [];
     const res = await runCron({
       url: BASE,
       serviceKey: KEY,
@@ -64,6 +65,10 @@ describe("runCron", () => {
         isos.push(iso);
         return { created: 1 };
       },
+      autoSave: async (userId, iso) => {
+        autoSaved.push({ userId, iso });
+        return { applied: userId === "u1" ? 2 : 0 };
+      },
     });
 
     expect(res.ok).toBe(true);
@@ -71,11 +76,13 @@ describe("runCron", () => {
     expect(res.summary).toMatchObject({
       ok: true,
       recurringInserted: 4,
+      goalAutoSaves: 2,
       usersProcessed: 3,
       usersFailed: 0,
       notificationsCreated: 3,
     });
     expect(notified.sort()).toEqual(["u1", "u2", "u3"]);
+    expect(autoSaved.map((entry) => entry.iso)).toEqual(["2026-12-29", "2026-12-29", "2026-12-29"]);
     // 2026-12-28T22:00Z is already 2026-12-29 in WIB (UTC+7).
     expect(isos).toEqual(["2026-12-29", "2026-12-29", "2026-12-29"]);
     expect(days.every((d) => d.toISOString() === "2026-12-29T00:00:00.000Z")).toBe(true);
@@ -102,10 +109,53 @@ describe("runCron", () => {
         if (userId === "boom") throw new Error("db down");
         return { created: 0 };
       },
+      autoSave: async () => ({ applied: 0 }),
     });
     expect(res.ok).toBe(true);
     expect(res.summary.usersProcessed).toBe(2);
     expect(res.summary.usersFailed).toBe(1);
+  });
+
+  it("keeps notifying when goal auto-save fails and flags the failure in the summary", async () => {
+    const { fetchImpl } = fakeFetch({ profiles: [{ id: "u1" }] });
+    const notified: string[] = [];
+    const res = await runCron({
+      url: BASE,
+      serviceKey: KEY,
+      now: new Date("2026-12-28T22:00:00.000Z"),
+      fetchImpl,
+      autoSave: async () => {
+        throw new Error("goals unavailable");
+      },
+      notify: async (userId) => {
+        notified.push(userId);
+        return { created: 1 };
+      },
+    });
+    expect(res.ok).toBe(true);
+    expect(notified).toEqual(["u1"]);
+    expect(res.summary).toMatchObject({
+      ok: false,
+      goalAutoSaves: 0,
+      notificationsCreated: 1,
+      usersProcessed: 1,
+      error: "goal auto save",
+    });
+  });
+
+  it("treats an unavailable auto-save migration as skipped, not a cron failure", async () => {
+    const { fetchImpl } = fakeFetch({ profiles: [{ id: "u1" }] });
+    const res = await runCron({
+      url: BASE,
+      serviceKey: KEY,
+      now: new Date("2026-12-28T22:00:00.000Z"),
+      fetchImpl,
+      autoSave: async () => ({ applied: 0, unavailable: true }),
+      notify: async () => ({ created: 0 }),
+    });
+    expect(res.ok).toBe(true);
+    expect(res.summary.ok).toBe(true);
+    expect(res.summary.goalAutoSaves).toBe(0);
   });
 
   it("keeps going when the recurring RPC or the profiles listing fails, and flags it in the summary", async () => {
@@ -115,6 +165,7 @@ describe("runCron", () => {
       serviceKey: KEY,
       fetchImpl: rpcFailed.fetchImpl,
       notify: async () => ({ created: 2 }),
+      autoSave: async () => ({ applied: 0 }),
     });
     expect(a.ok).toBe(true);
     expect(a.summary.recurringInserted).toBe(0);
@@ -128,6 +179,7 @@ describe("runCron", () => {
       serviceKey: KEY,
       fetchImpl: listFailed.fetchImpl,
       notify: async () => ({ created: 1 }),
+      autoSave: async () => ({ applied: 0 }),
     });
     expect(b.summary.usersProcessed).toBe(0);
     expect(b.summary.ok).toBe(false);

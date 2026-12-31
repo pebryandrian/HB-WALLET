@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth/session";
 import { mapDbError } from "@/lib/errors";
 import { toISODate, todayOf } from "@/lib/finance/period";
+import { autoSaveGoalsDue, isMissingAutoSaveColumn } from "@/lib/goals/auto-save";
 import { insertLedgerTransaction } from "@/lib/transactions/ledger";
 import { fieldErrors, goalDepositSchema, goalSchema, uuidSchema } from "@/lib/validation";
 
@@ -39,12 +40,40 @@ function parseMoney(value: FormDataEntryValue | null): number {
 }
 
 function parseGoalForm(formData: FormData) {
+  const rawDay = formData.get("auto_save_day");
   return goalSchema.safeParse({
     name: formData.get("name") ?? "",
     target_amount: parseMoney(formData.get("target_amount")),
     target_date: formData.get("target_date") || null,
     wallet_id: formData.get("wallet_id") || null,
+    auto_save_amount: parseMoney(formData.get("auto_save_amount")),
+    auto_save_day: rawDay === null || rawDay === "" ? 1 : Number(rawDay),
+    auto_save_wallet_id: formData.get("auto_save_wallet_id") || null,
   });
+}
+
+const AUTO_SAVE_MIGRATION_MESSAGE =
+  "Fitur setoran otomatis belum aktif. Terapkan migrasi 0016 di Supabase terlebih dahulu.";
+
+/** Pastikan dompet sumber auto-save milik pengguna dan belum diarsipkan. */
+async function checkAutoSaveWallet(
+  supabase: SB,
+  userId: string,
+  data: { auto_save_amount: number; auto_save_wallet_id?: string | null },
+): Promise<{ fields?: Record<string, string> } | null> {
+  if (data.auto_save_amount <= 0 || !data.auto_save_wallet_id) return null;
+  const { data: wallet, error } = await supabase
+    .from("wallets")
+    .select("id, archived")
+    .eq("id", data.auto_save_wallet_id)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) return { fields: { auto_save_wallet_id: "Gagal memeriksa dompet sumber." } };
+  if (!wallet) return { fields: { auto_save_wallet_id: "Dompet sumber tidak ditemukan" } };
+  if (wallet.archived) {
+    return { fields: { auto_save_wallet_id: "Dompet sumber sudah diarsipkan. Pilih dompet lain." } };
+  }
+  return null;
 }
 
 /** Pastikan dompet (opsional) milik pengguna. */
@@ -73,6 +102,8 @@ export async function createGoal(_prev: GoalState, formData: FormData): Promise<
 
   const walletError = await checkWalletOwnership(supabase, user.id, parsed.data.wallet_id);
   if (walletError) return walletError;
+  const autoWalletError = await checkAutoSaveWallet(supabase, user.id, parsed.data);
+  if (autoWalletError) return autoWalletError;
 
   const base = {
     user_id: user.id,
@@ -81,11 +112,25 @@ export async function createGoal(_prev: GoalState, formData: FormData): Promise<
     target_date: parsed.data.target_date ?? null,
     wallet_id: parsed.data.wallet_id ?? null,
   };
-  let { error } = await supabase.from("goals").insert({ ...base, saved_amount: 0 });
-  if (error && isMissingSavedColumn(error)) {
+  const autoFields = {
+    auto_save_amount: parsed.data.auto_save_amount,
+    auto_save_day: parsed.data.auto_save_day,
+    auto_save_wallet_id:
+      parsed.data.auto_save_amount > 0 ? (parsed.data.auto_save_wallet_id ?? null) : null,
+  };
+  let result = await supabase.from("goals").insert({ ...base, saved_amount: 0, ...autoFields });
+  if (result.error && isMissingSavedColumn(result.error)) {
     // Sebelum migrasi 0009: tabel belum punya kolom saved_amount.
-    ({ error } = await supabase.from("goals").insert(base));
+    result = await supabase.from("goals").insert({ ...base, ...autoFields });
   }
+  if (result.error && isMissingAutoSaveColumn(result.error)) {
+    if (parsed.data.auto_save_amount > 0) return { message: AUTO_SAVE_MIGRATION_MESSAGE };
+    result = await supabase.from("goals").insert({ ...base, saved_amount: 0 });
+    if (result.error && isMissingSavedColumn(result.error)) {
+      result = await supabase.from("goals").insert(base);
+    }
+  }
+  const { error } = result;
 
   if (error) return { message: mapDbError(error, "Gagal menyimpan tujuan tabungan. Coba lagi sebentar lagi.") };
 
@@ -105,19 +150,39 @@ export async function updateGoal(_prev: GoalState, formData: FormData): Promise<
 
   const walletError = await checkWalletOwnership(supabase, user.id, parsed.data.wallet_id);
   if (walletError) return walletError;
+  const autoWalletError = await checkAutoSaveWallet(supabase, user.id, parsed.data);
+  if (autoWalletError) return autoWalletError;
 
-  const { data: updated, error } = await supabase
+  const baseUpdate = {
+    name: parsed.data.name,
+    target_amount: parsed.data.target_amount,
+    target_date: parsed.data.target_date ?? null,
+    wallet_id: parsed.data.wallet_id ?? null,
+  };
+  const autoUpdate = {
+    auto_save_amount: parsed.data.auto_save_amount,
+    auto_save_day: parsed.data.auto_save_day,
+    auto_save_wallet_id:
+      parsed.data.auto_save_amount > 0 ? (parsed.data.auto_save_wallet_id ?? null) : null,
+  };
+  let result = await supabase
     .from("goals")
-    .update({
-      name: parsed.data.name,
-      target_amount: parsed.data.target_amount,
-      target_date: parsed.data.target_date ?? null,
-      wallet_id: parsed.data.wallet_id ?? null,
-    })
+    .update({ ...baseUpdate, ...autoUpdate })
     .eq("id", idParsed.data)
     .eq("user_id", user.id)
     .select("id")
     .maybeSingle();
+  if (result.error && isMissingAutoSaveColumn(result.error)) {
+    if (parsed.data.auto_save_amount > 0) return { message: AUTO_SAVE_MIGRATION_MESSAGE };
+    result = await supabase
+      .from("goals")
+      .update(baseUpdate)
+      .eq("id", idParsed.data)
+      .eq("user_id", user.id)
+      .select("id")
+      .maybeSingle();
+  }
+  const { data: updated, error } = result;
 
   if (error) return { message: mapDbError(error, "Gagal menyimpan perubahan.") };
   if (!updated) return { message: NOT_FOUND };
@@ -245,6 +310,28 @@ export async function depositGoal(
     };
   }
   return { ok: true, message: delta > 0 ? "Setoran ditambahkan." : "Setoran dikurangi." };
+}
+
+/** Jalankan setoran otomatis yang jatuh tempo bulan ini milik pengguna sekarang. */
+export async function runGoalAutoSaveNow(): Promise<GoalState> {
+  const { supabase, user } = await getCurrentUser();
+  if (!user) return { message: "Sesi habis. Muat ulang halaman lalu coba lagi." };
+
+  let result;
+  try {
+    result = await autoSaveGoalsDue(supabase, user.id, toISODate(todayOf()));
+  } catch {
+    return { ok: false, message: "Gagal memproses setoran otomatis. Coba lagi sebentar lagi." };
+  }
+  if (result.unavailable) return { ok: false, message: AUTO_SAVE_MIGRATION_MESSAGE };
+  if (result.applied > 0) {
+    revalidateGoalPages();
+    return { ok: true, message: `${result.applied} setoran otomatis dicatat.` };
+  }
+  if (result.failed > 0) {
+    return { ok: false, message: "Sebagian setoran otomatis gagal dicatat. Coba lagi sebentar lagi." };
+  }
+  return { ok: true, message: "Tidak ada setoran otomatis yang jatuh tempo bulan ini." };
 }
 
 export async function setGoalArchived(rawId: string, archived: boolean): Promise<GoalState> {

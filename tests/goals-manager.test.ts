@@ -9,6 +9,7 @@ vi.mock("@/lib/goals/actions", () => ({
   deleteGoal: vi.fn(async () => ({ ok: true, message: "ok" })),
   setGoalArchived: vi.fn(async () => ({ ok: true, message: "ok" })),
   depositGoal: vi.fn(async () => ({ ok: true, message: "ok" })),
+  runGoalAutoSaveNow: vi.fn(async () => ({ ok: true, message: "1 setoran otomatis dicatat." })),
 }));
 
 const { GoalsManager } = await import("@/components/goals/goals-manager");
@@ -56,5 +57,63 @@ describe("GoalsManager deposit form", () => {
     fireEvent.click(screen.getByRole("button", { name: /Tambah setoran/ }));
     expect(screen.queryByLabelText("Ambil dari dompet")).toBeNull();
     expect(screen.getByText(/Tautkan tujuan ini ke dompet/)).toBeTruthy();
+  });
+});
+
+describe("GoalsManager auto-save", () => {
+  it("shows auto-save settings in the goal form and card", () => {
+    render(
+      h(GoalsManager, {
+        goals: [
+          goal({
+            auto_save_amount: 500_000,
+            auto_save_day: 10,
+            auto_save_wallet_id: WALLETS[1].id,
+            auto_save_last_month: "2026-12-01",
+          }),
+        ],
+        wallets: WALLETS,
+        todayISO: "2026-12-31",
+      }),
+    );
+    expect(screen.getByText(/Auto-save/)).toBeTruthy();
+    expect(screen.getByText(/tiap tgl 10/)).toBeTruthy();
+    expect(screen.getByText(/dari Tunai/)).toBeTruthy();
+    expect(screen.getByText(/sudah diproses bulan ini/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Proses setoran otomatis" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Tambah tujuan tabungan" }));
+    const form = document.querySelector("form") as HTMLFormElement;
+    expect(form.querySelector('input[name="auto_save_amount"]')).toBeTruthy();
+    expect(form.querySelector('input[name="auto_save_day"]')).toBeTruthy();
+    expect(form.querySelector('input[name="auto_save_wallet_id"]')).toBeTruthy();
+  });
+
+  it("runs due auto-saves from the summary action", async () => {
+    const actions = await import("@/lib/goals/actions");
+    render(
+      h(GoalsManager, {
+        goals: [goal({ auto_save_amount: 250_000, auto_save_day: 1 })],
+        wallets: WALLETS,
+        todayISO: "2026-12-31",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Proses setoran otomatis" }));
+    expect(await screen.findByText("1 setoran otomatis dicatat.")).toBeTruthy();
+    expect(actions.runGoalAutoSaveNow).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides auto-save fields and shows a migration note when 0016 is unavailable", () => {
+    render(
+      h(GoalsManager, {
+        goals: [goal()],
+        wallets: WALLETS,
+        todayISO: "2026-12-31",
+        autoSaveAvailable: false,
+      }),
+    );
+    expect(screen.getByText(/Terapkan migrasi 0016/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "+ Tambah tujuan tabungan" }));
+    expect(document.querySelector('input[name="auto_save_amount"]')).toBeNull();
   });
 });
