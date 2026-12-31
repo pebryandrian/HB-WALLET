@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, Plus, Search, SlidersHorizontal, X } from "lucide-react";
@@ -21,6 +21,16 @@ import {
 } from "@/lib/finance/filters";
 import { groupTransactionsByDate } from "@/lib/finance/analytics";
 import { csvFileName, transactionsToCsv } from "@/lib/finance/csv";
+import {
+  createDeleteQueueItem,
+  enqueueOfflineItem,
+  getQueueServerSnapshot,
+  getQueueSnapshot,
+  newClientId,
+  queueForUser,
+  removeQueueItem,
+  subscribeQueue,
+} from "@/lib/offline/queue";
 import { deleteTransaction, restoreTransaction } from "@/lib/transactions/actions";
 import { transactionPresetRange, type TransactionRangePreset } from "@/lib/finance/range";
 import { renderIcon } from "@/lib/icons";
@@ -48,14 +58,18 @@ const TYPE_FILTER_OPTIONS: readonly SlidingTabOption<TypeFilter>[] = [
 export function TransactionList({
   transactions,
   categories,
+  userId,
   monthStartDay = 1,
 }: {
   transactions: TransactionListItem[];
   categories: CategoryOption[];
+  /** Pemilik antrean offline (hapus saat offline). */
+  userId: string;
   /** Payday (1-28) used so "Bulan ini" follows the fiscal month. */
   monthStartDay?: number;
 }) {
   const router = useRouter();
+  const allQueue = useSyncExternalStore(subscribeQueue, getQueueSnapshot, getQueueServerSnapshot);
   const [search, setSearch] = useState("");
   const [preset, setPreset] = useState<string>("");
   const [type, setType] = useState<TypeFilter>("all");
@@ -67,8 +81,45 @@ export function TransactionList({
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TransactionListItem | null>(null);
   const [bounds, setBounds] = useState<{ from?: string; to?: string }>({});
-  const [lastDeleted, setLastDeleted] = useState<{ id: string; description: string } | null>(null);
+  const [lastDeleted, setLastDeleted] = useState<{
+    id: string;
+    description: string;
+    clientId?: string;
+  } | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const userQueue = useMemo(() => queueForUser(allQueue, userId), [allQueue, userId]);
+  const pendingDeleteIds = useMemo(
+    () =>
+      new Set(
+        userQueue
+          .filter((item) => item.action === "delete" && item.transactionId)
+          .map((item) => item.transactionId as string),
+      ),
+    [userQueue],
+  );
+  const pendingUpdateIds = useMemo(
+    () =>
+      new Set(
+        userQueue
+          .filter((item) => item.action === "update" && item.transactionId)
+          .map((item) => item.transactionId as string),
+      ),
+    [userQueue],
+  );
+  // Transaksi yang penghapusannya masih di antrean disembunyikan dari daftar.
+  const visibleTransactions = useMemo(
+    () =>
+      pendingDeleteIds.size === 0
+        ? transactions
+        : transactions.filter((t) => !pendingDeleteIds.has(t.id)),
+    [transactions, pendingDeleteIds],
+  );
+  // Banner undo untuk hapus offline hilang otomatis setelah antrean terkirim.
+  const activeLastDeleted =
+    lastDeleted?.clientId && !userQueue.some((item) => item.clientId === lastDeleted.clientId)
+      ? null
+      : lastDeleted;
 
   function selectPreset(next: string) {
     setPreset(next);
@@ -93,7 +144,10 @@ export function TransactionList({
     };
   }, [bounds, type, categoryIds, minAmount, maxAmount, search]);
 
-  const filtered = useMemo(() => filterTransactions(transactions, filter), [transactions, filter]);
+  const filtered = useMemo(
+    () => filterTransactions(visibleTransactions, filter),
+    [visibleTransactions, filter],
+  );
   const hasActiveFilter = isFilterActive(filter);
   const filterCount = activeFilterCount(filter);
   const groups = useMemo(() => groupTransactionsByDate(filtered), [filtered]);
@@ -112,11 +166,33 @@ export function TransactionList({
     setSearch("");
   }
 
+  function queueDelete(target: TransactionListItem): boolean {
+    const item = createDeleteQueueItem(newClientId(), userId, target.id, {
+      type: target.type,
+      description: target.description,
+      amount: target.amount,
+      date: target.date,
+      walletName: target.walletName,
+      categoryName: target.categoryName,
+      toWalletName: target.toWalletName,
+    });
+    enqueueOfflineItem(item);
+    setDeleteTarget(null);
+    setError(null);
+    setMessage(null);
+    setLastDeleted({ id: target.id, description: target.description, clientId: item.clientId });
+    return true;
+  }
+
   function confirmDelete() {
     if (!deleteTarget) return;
     const target = deleteTarget;
     setError(null);
     setMessage(null);
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      queueDelete(target);
+      return;
+    }
     startTransition(async () => {
       try {
         const res = await deleteTransaction(target.id);
@@ -129,7 +205,10 @@ export function TransactionList({
           setError(res?.message ?? "Gagal menghapus transaksi.");
         }
       } catch {
-        setError("Gagal menghapus transaksi. Periksa koneksi lalu coba lagi.");
+        // Gagal jaringan di tengah penghapusan → antrekan agar dikirim saat online.
+        if (!queueDelete(target)) {
+          setError("Gagal menghapus transaksi. Periksa koneksi lalu coba lagi.");
+        }
       }
     });
   }
@@ -137,6 +216,12 @@ export function TransactionList({
   function undoDelete() {
     if (!lastDeleted) return;
     setError(null);
+    if (lastDeleted.clientId) {
+      removeQueueItem(lastDeleted.clientId);
+      setMessage(`Penghapusan "${lastDeleted.description}" dibatalkan.`);
+      setLastDeleted(null);
+      return;
+    }
     startTransition(async () => {
       try {
         const res = await restoreTransaction(lastDeleted.id);
@@ -319,20 +404,23 @@ export function TransactionList({
         </div>
       ) : null}
 
-      {lastDeleted ? (
+      {activeLastDeleted ? (
         <div className="hb-drop-in overflow-hidden">
           <div
             className="flex items-center justify-between gap-3 rounded-xl border-2 border-ink bg-accent px-3 py-2 text-xs font-semibold text-ink shadow-ink-sm"
             role="status"
           >
-              <span className="min-w-0 truncate">&quot;{lastDeleted.description}&quot; dihapus.</span>
+              <span className="min-w-0 truncate">
+                &quot;{activeLastDeleted.description}&quot;{" "}
+                {activeLastDeleted.clientId ? "akan dihapus saat online." : "dihapus."}
+              </span>
               <button
                 type="button"
                 onClick={undoDelete}
                 disabled={pending}
                 className="shrink-0 rounded-lg border-2 border-border bg-surface px-2.5 py-1 font-bold text-fg shadow-nb-xs transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
               >
-                Urungkan
+                {activeLastDeleted.clientId ? "Batalkan" : "Urungkan"}
               </button>
           </div>
         </div>
@@ -355,7 +443,7 @@ export function TransactionList({
       ) : null}
 
       {groups.length === 0 ? (
-        transactions.length === 0 ? (
+        visibleTransactions.length === 0 ? (
           <EmptyState
             icon={<Plus aria-hidden className="size-6" />}
             title="Belum ada transaksi"
@@ -435,6 +523,11 @@ export function TransactionList({
                           {t.type === "transfer" && t.toWalletName ? ` → ${t.toWalletName}` : ""}
                           {t.note ? ` · ${t.note}` : ""}
                         </span>
+                        {pendingUpdateIds.has(t.id) ? (
+                          <span className="mt-0.5 block text-[10px] font-bold text-muted">
+                            Perubahan menunggu dikirim
+                          </span>
+                        ) : null}
                       </Link>
                       <div className="flex shrink-0 items-center gap-1">
                         <span

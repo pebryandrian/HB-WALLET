@@ -40,7 +40,7 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | Tema & komponen UI | Terang & gelap (Neo-Brutalism), Button, Field, Card, ProgressBar, MoneyInput, OptionPicker, DatePicker |
 | **Berulang** | Aturan berulang: tambah/ubah/jeda/hapus, jalankan yang jatuh tempo (`/berulang`) |
 | **Ekspor CSV** | Tombol CSV di halaman Transaksi, mengikuti filter aktif, aman untuk Excel |
-| **Antrean offline + PWA** | Service worker (`public/sw.js`), halaman `/offline`, transaksi offline tersimpan lokal lalu dikirim otomatis (idempoten via `client_id`) |
+| **Antrean offline + PWA** | Service worker (`public/sw.js`), halaman `/offline`, transaksi baru/edit/hapus saat offline tersimpan lokal lalu dikirim otomatis saat online (idempoten via `client_id`; hapus yang sudah tidak ada dianggap selesai) |
 | **Notifikasi in-app** | Lonceng di header + halaman `/notifikasi`: peringatan budget 80%/100%, pengingat tagihan rutin, pengingat catat harian, tandai dibaca, hapus |
 | **Tujuan tabungan** | Halaman `/tujuan`: target, tenggat opsional, dompet terkait, tambah setoran (bila tertaut dompet, setoran otomatis dicatat sebagai transfer dari dompet sumber), progres, saran tabungan bulanan, arsip |
 | **Utang & piutang** | Halaman `/utang`: catat utang/piutang, jatuh tempo, catatan, tandai lunas (opsional sekaligus mencatat pengeluaran/pemasukan), ringkasan total |
@@ -344,13 +344,18 @@ Catatan native:
     di cache `hb-wallet-pages-*` dan dipakai saat offline (fallback `/offline`);
   - aset statis (`/_next/static`, ikon, manifest) memakai *stale-while-revalidate*;
   - request non-GET (server action), `/api`, `/auth`, dan payload RSC tidak pernah di-cache.
-- **Antrean offline** (`src/lib/offline/queue.ts`): transaksi yang dicatat saat offline
-  disimpan di `localStorage` (`hb-offline-queue`) bersama `client_id` UUID. Saat online
-  kembali, antrean dikirim berurutan lewat `createTransaction`; server idempoten terhadap
-  `client_id` sehingga pengiriman ganda tidak mencatat transaksi dua kali.
-- **UI**: `OfflineBar` di layout `(app)` menampilkan status offline, jumlah antrean,
-  tombol kirim sekarang, serta daftar item dengan aksi kirim ulang/hapus. Form transaksi
-  menampilkan tombol **Simpan offline** saat offline.
+- **Antrean offline** (`src/lib/offline/queue.ts`): transaksi baru, edit, dan hapus yang
+  dilakukan saat offline disimpan di `localStorage` (`hb-offline-queue`). Transaksi baru
+  membawa `client_id` UUID dan server idempoten terhadapnya; edit memakai `updateTransaction`
+  (aman diulang karena menimpa nilai yang sama); hapus memakai `deleteTransaction` dan item
+  dianggap selesai bila transaksi sudah tidak ditemukan. Perubahan untuk transaksi yang sama
+  digabung (update terbaru menggantikan update/hapus sebelumnya, hapus menggantikan update),
+  dan item lama tanpa `action` dinormalisasi menjadi aksi `create`.
+- **UI**: `OfflineBar` di layout `(app)` menampilkan status offline, jumlah perubahan,
+  tombol kirim sekarang, serta daftar item berlabel **Baru/Ubah/Hapus** dengan aksi kirim
+  ulang/buang. Form transaksi (baru & edit) menampilkan tombol **Simpan offline** saat
+  offline; hapus offline menyembunyikan transaksi dari daftar, menandai perubahan yang
+  menunggu sinkron, dan menyediakan tombol batalkan/undo sebelum antrean terkirim.
 - **Keluar akun** menghapus antrean lokal dan salinan halaman di cache service worker.
 - Saat pengembangan (`npm run dev`) service worker tidak didaftarkan agar tidak mengganggu HMR;
   uji offline dengan `npm run build && npm start`.
@@ -402,7 +407,8 @@ tests/format.test.ts             # format Rupiah, ringkas, tanda
 tests/filters-analytics.test.ts  # filter transaksi, ringkasan, tren
 tests/range.test.ts              # jendela periode statistik
 tests/validation.test.ts         # skema Zod transaksi/budget/dompet/berulang
-tests/offline-queue.test.ts      # antrean offline: simpan, sinkronisasi, idempotensi client_id
+tests/offline-queue.test.ts      # antrean offline create/update/delete: penggabungan, normalisasi item lama, sinkronisasi, idempotensi
+tests/offline-transactions.test.ts  # integrasi antrean offline: edit form, hapus daftar/detail + batalkan, label OfflineBar
 tests/csv.test.ts                # ekspor CSV aman Excel + proteksi formula
 tests/recurring.test.ts          # tanggal berikutnya aturan berulang
 tests/calendar.test.ts           # grid kalender pemilih tanggal
@@ -435,13 +441,18 @@ tidak bergantung pada zona waktu mesin.
     di cache `hb-wallet-pages-*` dan dipakai saat offline (fallback `/offline`);
   - aset statis (`/_next/static`, ikon, manifest) memakai *stale-while-revalidate*;
   - request non-GET (server action), `/api`, `/auth`, dan payload RSC tidak pernah di-cache.
-- **Antrean offline** (`src/lib/offline/queue.ts`): transaksi yang dicatat saat offline
-  disimpan di `localStorage` (`hb-offline-queue`) bersama `client_id` UUID. Saat online
-  kembali, antrean dikirim berurutan lewat `createTransaction`; server idempoten terhadap
-  `client_id` sehingga pengiriman ganda tidak mencatat transaksi dua kali.
-- **UI**: `OfflineBar` di layout `(app)` menampilkan status offline, jumlah antrean,
-  tombol kirim sekarang, serta daftar item dengan aksi kirim ulang/hapus. Form transaksi
-  menampilkan tombol **Simpan offline** saat offline.
+- **Antrean offline** (`src/lib/offline/queue.ts`): transaksi baru, edit, dan hapus yang
+  dilakukan saat offline disimpan di `localStorage` (`hb-offline-queue`). Transaksi baru
+  membawa `client_id` UUID dan server idempoten terhadapnya; edit memakai `updateTransaction`
+  (aman diulang karena menimpa nilai yang sama); hapus memakai `deleteTransaction` dan item
+  dianggap selesai bila transaksi sudah tidak ditemukan. Perubahan untuk transaksi yang sama
+  digabung (update terbaru menggantikan update/hapus sebelumnya, hapus menggantikan update),
+  dan item lama tanpa `action` dinormalisasi menjadi aksi `create`.
+- **UI**: `OfflineBar` di layout `(app)` menampilkan status offline, jumlah perubahan,
+  tombol kirim sekarang, serta daftar item berlabel **Baru/Ubah/Hapus** dengan aksi kirim
+  ulang/buang. Form transaksi (baru & edit) menampilkan tombol **Simpan offline** saat
+  offline; hapus offline menyembunyikan transaksi dari daftar, menandai perubahan yang
+  menunggu sinkron, dan menyediakan tombol batalkan/undo sebelum antrean terkirim.
 - **Keluar akun** menghapus antrean lokal dan salinan halaman di cache service worker.
 - Saat pengembangan (`npm run dev`) service worker tidak didaftarkan agar tidak mengganggu HMR;
   uji offline dengan `npm run build && npm start`.
@@ -663,7 +674,8 @@ tidak bergantung pada zona waktu mesin.
 31. ~~**Keamanan HTTP** — CSP, Permissions-Policy, COOP, HSTS di `next.config.ts`~~ ✅ selesai
 32. ~~**Cadangan & pulihkan JSON** — unduh `/api/backup`, pulihkan dari file dengan konfirmasi & pemetaan ulang ID~~ ✅ selesai
 33. ~~**Detail dompet & warna kartu manual** — tap kartu ATM membuka `/dompet/[id]` (ringkasan arus + transaksi dompet, Catat dengan `?wallet=`), palet warna kartu + color picker di form dompet~~ ✅ selesai
-34. **Langkah berikutnya** — setoran otomatis tujuan tabungan bulanan (butuh migrasi kecil), antrean offline edit/hapus, atau rilis Play Store saat biaya tersedia
+34. ~~**Antrean offline edit/hapus transaksi** — form edit & hapus (daftar/detail) saat offline masuk antrean lokal dengan aksi `create/update/delete`, penggabungan per transaksi, label aksi di `OfflineBar`, batalkan hapus offline, dan idempotensi hapus/update~~ ✅ selesai
+35. **Langkah berikutnya** — setoran otomatis tujuan tabungan bulanan (butuh migrasi kecil) atau rilis Play Store saat biaya tersedia
 
 Semua tabel di skema dan fitur inti sudah lengkap; sisa pekerjaan bersifat distribusi & uji
 perangkat.

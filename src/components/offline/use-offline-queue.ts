@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
-import { createTransaction } from "@/lib/transactions/actions";
 import {
-  classifyTransactionResult,
+  buildQueueFormData,
+  classifyQueueResult,
   getOnlineServerSnapshot,
   getOnlineSnapshot,
   getQueueServerSnapshot,
@@ -21,28 +21,46 @@ import {
   type OfflineQueueItem,
   type QueueSendResult,
 } from "@/lib/offline/queue";
+import {
+  createTransaction,
+  deleteTransaction,
+  updateTransaction,
+} from "@/lib/transactions/actions";
 
 const EMPTY: OfflineQueueItem[] = [];
 
-/** Kirim satu item antrean lewat server action `createTransaction` (idempoten via client_id). */
-async function sendQueuedTransaction(item: OfflineQueueItem): Promise<QueueSendResult> {
-  const { payload, clientId } = item;
-  const formData = new FormData();
-  formData.set("type", payload.type);
-  formData.set("wallet_id", payload.wallet_id);
-  formData.set("to_wallet_id", payload.to_wallet_id ?? "");
-  formData.set("category_id", payload.category_id ?? "");
-  formData.set("amount", String(payload.amount));
-  formData.set("description", payload.description);
-  formData.set("note", payload.note ?? "");
-  formData.set("date", payload.date);
-  formData.set("client_id", clientId);
+/** Kirim satu item antrean lewat server action sesuai aksinya. */
+async function sendQueuedItem(item: OfflineQueueItem): Promise<QueueSendResult> {
+  const action = item.action;
   try {
+    if (action === "delete") {
+      if (!item.transactionId) return { status: "invalid", message: "Transaksi tidak ditemukan." };
+      const res = await deleteTransaction(item.transactionId);
+      return classifyQueueResult("delete", res);
+    }
+
+    const formData = buildQueueFormData(item);
+    if (!formData) return { status: "invalid", message: "Data transaksi tidak lengkap." };
+
+    if (action === "update") {
+      const res = await updateTransaction(undefined, formData);
+      return classifyQueueResult("update", res);
+    }
+
     const res = await createTransaction(undefined, formData);
-    return classifyTransactionResult(res);
+    return classifyQueueResult("create", res);
   } catch {
     return { status: "retry", message: null };
   }
+}
+
+/** ID transaksi dari rute detail/edit (`/transaksi/<uuid>`), atau null. */
+function detailTransactionId(pathname: string | null): string | null {
+  if (!pathname) return null;
+  const match = /^\/transaksi\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/edit)?\/?$/i.exec(
+    pathname,
+  );
+  return match ? match[1] : null;
 }
 
 export type OfflineQueueState = {
@@ -66,6 +84,7 @@ export type OfflineQueueState = {
  */
 export function useOfflineQueue(userId: string | null): OfflineQueueState {
   const router = useRouter();
+  const pathname = usePathname();
   const all = useSyncExternalStore(subscribeQueue, getQueueSnapshot, getQueueServerSnapshot);
   const online = useSyncExternalStore(subscribeOnline, getOnlineSnapshot, getOnlineServerSnapshot);
   const [syncing, setSyncing] = useState(false);
@@ -83,7 +102,7 @@ export function useOfflineQueue(userId: string | null): OfflineQueueState {
         for (const entry of items) {
           if (entry.error) setQueueItemError(entry.clientId, null);
         }
-        const outcome = await syncOfflineQueue(items, sendQueuedTransaction);
+        const outcome = await syncOfflineQueue(items, sendQueuedItem);
         for (const clientId of outcome.sentIds) removeQueueItem(clientId);
         for (const err of outcome.errors) {
           // Galat sesi bukan salah data — jangan tandai item sebagai ditolak.
@@ -91,13 +110,29 @@ export function useOfflineQueue(userId: string | null): OfflineQueueState {
             setQueueItemError(err.clientId, err.message);
           }
         }
-        if (outcome.sentIds.length > 0) router.refresh();
+        if (outcome.sentIds.length > 0) {
+          // Bila transaksi yang sedang dibuka baru saja dihapus antrean, jangan
+          // refresh halaman detail (akan 404 dan memutus layar "dihapus");
+          // arahkan kembali ke riwayat.
+          const deletedIds = new Set(
+            items
+              .filter((entry) => outcome.sentIds.includes(entry.clientId))
+              .filter((entry) => entry.action === "delete" && entry.transactionId)
+              .map((entry) => entry.transactionId as string),
+          );
+          const openId = detailTransactionId(pathname);
+          if (openId && deletedIds.has(openId)) {
+            router.push("/transaksi");
+          } else {
+            router.refresh();
+          }
+        }
       } finally {
         inFlight.current = false;
         setSyncing(false);
       }
     },
-    [router, userId],
+    [pathname, router, userId],
   );
 
   // Item yang boleh dikirim otomatis: belum pernah ditolak validasi, atau

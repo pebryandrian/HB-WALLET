@@ -81,6 +81,7 @@ async function EditTransactionContent({ params }: { params: Promise<{ id: string
       wallets={toWalletOptions}
       cancelHref={`/transaksi/${transaction.id}`}
       todayISO={toISODate(todayOf())}
+      userId={user.id}
       initial={{
         id: transaction.id,
         type: transaction.type,

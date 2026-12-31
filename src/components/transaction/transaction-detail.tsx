@@ -12,6 +12,12 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/cn";
 import { formatDateID } from "@/lib/finance/range";
 import { renderIcon } from "@/lib/icons";
+import {
+  createDeleteQueueItem,
+  enqueueOfflineItem,
+  newClientId,
+  removeQueueItem,
+} from "@/lib/offline/queue";
 import { deleteTransaction, restoreTransaction } from "@/lib/transactions/actions";
 import type { TransactionListItem } from "@/lib/data/transactions";
 
@@ -27,18 +33,50 @@ const TYPE_BLOCK: Record<TransactionListItem["type"], string> = {
   transfer: "bg-block-blue",
 };
 
-export function TransactionDetail({ transaction }: { transaction: TransactionListItem }) {
+export function TransactionDetail({
+  transaction,
+  userId,
+}: {
+  transaction: TransactionListItem;
+  /** Pemilik antrean offline (hapus saat offline). */
+  userId: string;
+}) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deletedId, setDeletedId] = useState<string | null>(null);
+  const [queuedDeleteClientId, setQueuedDeleteClientId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   const signed = <Money amount={transaction.amount} signed={transaction.type} />;
+  const queuedDelete = queuedDeleteClientId !== null;
+
+  function queueDelete(): boolean {
+    const item = createDeleteQueueItem(newClientId(), userId, transaction.id, {
+      type: transaction.type,
+      description: transaction.description,
+      amount: transaction.amount,
+      date: transaction.date,
+      walletName: transaction.walletName,
+      categoryName: transaction.categoryName,
+      toWalletName: transaction.toWalletName,
+    });
+    enqueueOfflineItem(item);
+    setConfirming(false);
+    setError(null);
+    setQueuedDeleteClientId(item.clientId);
+    setDeletedId(transaction.id);
+    setMessage("Penghapusan menunggu dikirim.");
+    return true;
+  }
 
   function handleDelete() {
     setError(null);
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      queueDelete();
+      return;
+    }
     startTransition(async () => {
       try {
         const res = await deleteTransaction(transaction.id);
@@ -53,7 +91,10 @@ export function TransactionDetail({ transaction }: { transaction: TransactionLis
           setError(res?.message ?? "Gagal menghapus transaksi.");
         }
       } catch {
-        setError("Gagal menghapus transaksi. Periksa koneksi lalu coba lagi.");
+        // Gagal jaringan di tengah penghapusan → antrekan agar dikirim saat online.
+        if (!queueDelete()) {
+          setError("Gagal menghapus transaksi. Periksa koneksi lalu coba lagi.");
+        }
       }
     });
   }
@@ -61,6 +102,13 @@ export function TransactionDetail({ transaction }: { transaction: TransactionLis
   function handleRestore() {
     if (!deletedId) return;
     setError(null);
+    if (queuedDeleteClientId) {
+      removeQueueItem(queuedDeleteClientId);
+      setQueuedDeleteClientId(null);
+      setDeletedId(null);
+      setMessage("Penghapusan dibatalkan.");
+      return;
+    }
     startTransition(async () => {
       try {
         const res = await restoreTransaction(deletedId);
@@ -89,8 +137,18 @@ export function TransactionDetail({ transaction }: { transaction: TransactionLis
           >
             <Trash2 className="size-5 stroke-[2.5]" />
           </div>
-          <h1 className="font-display text-xl font-bold text-fg">Transaksi dihapus</h1>
+          <h1 className="font-display text-xl font-bold text-fg">
+            {queuedDelete ? "Penghapusan menunggu dikirim" : "Transaksi dihapus"}
+          </h1>
           <p className="mt-1 text-sm text-muted">{transaction.description}</p>
+          {queuedDelete ? (
+            <p
+              className="mx-auto mt-3 max-w-xs rounded-xl border-2 border-ink bg-block-orange px-3 py-2 text-xs font-semibold text-ink shadow-ink-xs"
+              role="status"
+            >
+              Kamu sedang offline. Penghapusan akan dikirim otomatis saat koneksi kembali.
+            </p>
+          ) : null}
           {error ? (
             <p
               className="hb-enter mx-auto mt-3 max-w-xs rounded-xl border-2 border-ink bg-block-red px-3 py-2 text-xs font-semibold text-block-danger"
@@ -101,7 +159,7 @@ export function TransactionDetail({ transaction }: { transaction: TransactionLis
           ) : null}
           <div className="mx-auto mt-5 flex max-w-xs flex-col gap-2">
             <Button type="button" size="lg" loading={pending} onClick={handleRestore} leading={<Undo2 aria-hidden className="size-4" />}>
-              Urungkan
+              {queuedDelete ? "Batalkan penghapusan" : "Urungkan"}
             </Button>
             <Link
               href="/transaksi"

@@ -23,7 +23,7 @@ async function DetailContent({ params }: { params: Promise<{ id: string }> }) {
   const transaction = await getTransactionById(supabase, user.id, id);
   if (!transaction) notFound();
 
-  return <TransactionDetail transaction={transaction} />;
+  return <TransactionDetail transaction={transaction} userId={user.id} />;
 }
 
 function DetailSkeleton() {

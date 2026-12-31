@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CloudUpload, Save } from "lucide-react";
@@ -15,11 +15,13 @@ import { CategoryPicker } from "@/components/transaction/category-picker";
 import { renderIcon } from "@/lib/icons";
 import {
   createQueueItem,
-  enqueueTransaction,
+  createUpdateQueueItem,
+  enqueueOfflineItem,
   getOnlineServerSnapshot,
   getOnlineSnapshot,
   newClientId,
   subscribeOnline,
+  type OfflineTransactionPayload,
 } from "@/lib/offline/queue";
 import { fieldErrors as toFieldErrors, transactionSchema } from "@/lib/validation";
 import { walletTypeIcon, walletTypeLabel } from "@/lib/wallets/types";
@@ -66,41 +68,27 @@ export function TransactionForm({
   initial?: TransactionFormInitial;
   cancelHref: string;
   todayISO: string;
-  /** Pemilik antrean offline (mode create). */
+  /** Pemilik antrean offline (mode create & edit). */
   userId?: string;
 }) {
   const router = useRouter();
-  // Satu client_id per percobaan simpan (idempoten terhadap pengiriman ganda).
+  // Satu client_id per percobaan simpan transaksi baru (idempoten terhadap pengiriman ganda).
   const clientIdRef = useRef<string>("");
   const online = useSyncExternalStore(subscribeOnline, getOnlineSnapshot, getOnlineServerSnapshot);
-  const [createState, setCreateState] = useState<TransactionState>(undefined);
-  const [createPending, setCreatePending] = useState(false);
-
-  // Edit memakai server action biasa lewat useActionState; create dikirim
-  // manual dari handler agar kegagalan jaringan bisa dialihkan ke antrean.
-  const [editState, editAction, editPending] = useActionState(
-    updateTransaction as (prev: TransactionState, formData: FormData) => Promise<TransactionState>,
-    undefined,
-  );
-  const state = mode === "edit" ? editState : createState;
-  const pending = mode === "edit" ? editPending : createPending;
-
-  useEffect(() => {
-    if (state?.ok) {
-      router.push(mode === "create" ? "/transaksi" : `/transaksi/${state.id ?? initial?.id ?? ""}`);
-      router.refresh();
-    }
-  }, [state, router, mode, initial?.id]);
+  const [state, setState] = useState<TransactionState>(undefined);
+  const [pending, setPending] = useState(false);
+  const editId = initial?.id ?? "";
 
   // Validasi di klien (skema yang sama dengan server) lalu kirim. Bila perangkat
-  // offline atau koneksi putus, transaksi masuk antrean lokal dan dikirim
-  // otomatis saat online kembali — tidak ada yang hilang.
-  function handleCreateSubmit(event: React.FormEvent<HTMLFormElement>) {
+  // offline atau koneksi putus, transaksi/perubahan masuk antrean lokal dan
+  // dikirim otomatis saat online kembali — tidak ada yang hilang.
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
     const form = event.currentTarget;
     const formData = new FormData(form);
-    if (!clientIdRef.current) clientIdRef.current = newClientId();
+    const isCreate = mode === "create";
+    if (isCreate && !clientIdRef.current) clientIdRef.current = newClientId();
     const clientId = clientIdRef.current;
 
     const candidate = {
@@ -112,57 +100,95 @@ export function TransactionForm({
       description: String(formData.get("description") ?? ""),
       note: String(formData.get("note") ?? "").trim() || undefined,
       date: formData.get("date"),
-      client_id: clientId,
+      ...(isCreate ? { client_id: clientId } : {}),
     };
     const parsed = transactionSchema.safeParse(candidate);
     if (!parsed.success) {
-      setCreateState({ fields: toFieldErrors(parsed.error) });
+      setState({ fields: toFieldErrors(parsed.error) });
       return;
     }
 
-    setCreatePending(true);
+    const payload: OfflineTransactionPayload = {
+      type: parsed.data.type,
+      wallet_id: parsed.data.wallet_id,
+      to_wallet_id: parsed.data.type === "transfer" ? parsed.data.to_wallet_id ?? null : null,
+      category_id: parsed.data.type === "transfer" ? null : parsed.data.category_id ?? null,
+      amount: parsed.data.amount,
+      description: parsed.data.description,
+      note: parsed.data.note ?? null,
+      date: parsed.data.date,
+    };
+
+    function saveOffline(): boolean {
+      if (!userId) return false;
+      if (isCreate) {
+        const item = createQueueItem(clientId, userId, payload, { wallets, categories });
+        enqueueOfflineItem(item);
+        clientIdRef.current = "";
+        setState(undefined);
+        router.push("/transaksi");
+        router.refresh();
+        return true;
+      }
+      if (!editId) return false;
+      const item = createUpdateQueueItem(newClientId(), userId, editId, payload, {
+        wallets,
+        categories,
+      });
+      enqueueOfflineItem(item);
+      setState({
+        ok: true,
+        id: editId,
+        message: "Perubahan disimpan di perangkat dan akan dikirim otomatis saat online.",
+      });
+      router.push(`/transaksi/${editId}`);
+      router.refresh();
+      return true;
+    }
+
+    setPending(true);
     void (async () => {
       try {
         if (typeof navigator !== "undefined" && !navigator.onLine) {
-          queueLocally(formData, clientId);
+          if (!saveOffline()) {
+            setState({
+              message: "Tidak bisa menyimpan offline. Muat ulang halaman lalu coba lagi.",
+            });
+          }
           return;
         }
-        formData.set("client_id", clientId);
-        const res = await createTransaction(undefined, formData);
-        setCreateState(res);
-        if (res?.ok) {
-          clientIdRef.current = "";
-          router.push("/transaksi");
-          router.refresh();
+
+        if (isCreate) {
+          formData.set("client_id", clientId);
+          const res = await createTransaction(undefined, formData);
+          if (res?.ok) {
+            clientIdRef.current = "";
+            router.push("/transaksi");
+            router.refresh();
+            return;
+          }
+          setState(res);
+          return;
         }
+
+        const res = await updateTransaction(undefined, formData);
+        if (res?.ok) {
+          router.push(`/transaksi/${res.id ?? editId}`);
+          router.refresh();
+          return;
+        }
+        setState(res);
       } catch {
         // Gagal jaringan di tengah pengiriman → simpan ke antrean.
-        queueLocally(formData, clientId);
+        if (!saveOffline()) {
+          setState({
+            message: "Gagal menyimpan perubahan. Periksa koneksi lalu coba lagi.",
+          });
+        }
       } finally {
-        setCreatePending(false);
+        setPending(false);
       }
     })();
-  }
-
-  function queueLocally(formData: FormData, clientId: string) {
-    if (!userId) return;
-    const payload = {
-      type: String(formData.get("type") ?? "expense") as TransactionType,
-      wallet_id: String(formData.get("wallet_id") ?? ""),
-      to_wallet_id: String(formData.get("to_wallet_id") ?? "") || null,
-      category_id: String(formData.get("category_id") ?? "") || null,
-      amount: Math.trunc(Number(formData.get("amount") ?? 0)),
-      description: String(formData.get("description") ?? "").trim(),
-      note: String(formData.get("note") ?? "").trim() || null,
-      date: String(formData.get("date") ?? ""),
-    };
-    if (!payload.description || payload.amount <= 0 || !payload.wallet_id || !payload.date) return;
-    const item = createQueueItem(clientId, userId, payload, { wallets, categories });
-    enqueueTransaction(item);
-    clientIdRef.current = "";
-    setCreateState(undefined);
-    router.push("/transaksi");
-    router.refresh();
   }
 
   const defaultType: TransactionType = initial?.type ?? "expense";
@@ -197,21 +223,18 @@ export function TransactionForm({
   const fieldErrors = state?.fields ?? {};
 
   return (
-    <form
-      action={mode === "edit" ? editAction : undefined}
-      onSubmit={mode === "create" ? handleCreateSubmit : undefined}
-      className="flex flex-col gap-5"
-    >
+    <form onSubmit={handleSubmit} className="flex flex-col gap-5">
       {initial?.id ? <input type="hidden" name="id" value={initial.id} /> : null}
 
-      {mode === "create" && !online ? (
+      {!online ? (
         <p
           className="flex items-start gap-2 rounded-xl border-2 border-ink bg-block-orange px-3 py-2.5 text-xs font-semibold text-ink shadow-ink-xs"
           role="status"
         >
           <CloudUpload aria-hidden className="mt-0.5 size-4 shrink-0" />
-          Kamu sedang offline. Transaksi akan disimpan di perangkat dan dikirim otomatis saat
-          koneksi kembali.
+          {mode === "create"
+            ? "Kamu sedang offline. Transaksi akan disimpan di perangkat dan dikirim otomatis saat koneksi kembali."
+            : "Kamu sedang offline. Perubahan akan disimpan di perangkat dan dikirim otomatis saat koneksi kembali."}
         </p>
       ) : null}
 
@@ -376,7 +399,7 @@ export function TransactionForm({
           loading={pending}
           disabled={wallets.length === 0}
           leading={
-            mode === "create" && !online ? (
+            !online ? (
               <CloudUpload aria-hidden className="size-4" />
             ) : (
               <Save aria-hidden className="size-4" />
@@ -387,7 +410,9 @@ export function TransactionForm({
             ? !online
               ? "Simpan offline"
               : "Simpan transaksi"
-            : "Simpan perubahan"}
+            : !online
+              ? "Simpan perubahan offline"
+              : "Simpan perubahan"}
         </Button>
         <Link
           href={cancelHref}

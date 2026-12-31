@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   OFFLINE_QUEUE_KEY,
+  buildQueueFormData,
+  classifyQueueResult,
   classifyTransactionResult,
   clearOfflineQueue,
+  createDeleteQueueItem,
   createQueueItem,
+  createUpdateQueueItem,
+  enqueueOfflineItem,
   enqueueTransaction,
   getQueueSnapshot,
   newClientId,
@@ -16,6 +21,7 @@ import {
   setQueueItemError,
   syncOfflineQueue,
   type OfflineQueueItem,
+  type OfflineTransactionDisplay,
   type OfflineTransactionPayload,
   type QueueSendResult,
   type QueueStorage,
@@ -26,6 +32,8 @@ const USER_B = "99999999-9999-4999-8999-999999999999";
 const WALLET_ID = "22222222-2222-4222-8222-222222222222";
 const WALLET_2 = "33333333-3333-4333-8333-333333333333";
 const CAT_ID = "55555555-5555-4555-8555-555555555555";
+const TX_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const TX_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 function memoryStorage(): QueueStorage & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -52,16 +60,59 @@ function payload(overrides: Partial<OfflineTransactionPayload> = {}): OfflineTra
   };
 }
 
+function display(overrides: Partial<OfflineTransactionDisplay> = {}): OfflineTransactionDisplay {
+  return {
+    type: "expense",
+    description: "Kopi",
+    amount: 25_000,
+    date: "2027-01-03",
+    walletName: "BCA",
+    categoryName: "Makan & Minum",
+    toWalletName: null,
+    ...overrides,
+  };
+}
+
 function item(clientId: string, overrides: Partial<OfflineQueueItem> = {}): OfflineQueueItem {
   return {
     clientId,
     userId: USER_A,
     queuedAt: "2027-01-03T08:00:00.000Z",
+    action: "create",
+    transactionId: null,
     payload: payload(),
-    display: { walletName: "BCA", categoryName: "Makan & Minum", toWalletName: null },
+    display: display(),
     error: null,
     ...overrides,
   };
+}
+
+function updateItem(
+  clientId: string,
+  transactionId: string,
+  overrides: Partial<OfflineQueueItem> = {},
+): OfflineQueueItem {
+  const changed = payload({ amount: 30_000, description: "Kopi susu" });
+  return item(clientId, {
+    action: "update",
+    transactionId,
+    payload: changed,
+    display: display({ amount: 30_000, description: "Kopi susu" }),
+    ...overrides,
+  });
+}
+
+function deleteItem(
+  clientId: string,
+  transactionId: string,
+  overrides: Partial<OfflineQueueItem> = {},
+): OfflineQueueItem {
+  return item(clientId, {
+    action: "delete",
+    transactionId,
+    payload: null,
+    ...overrides,
+  });
 }
 
 const lookups = {
@@ -79,18 +130,67 @@ describe("parseQueue", () => {
     expect(parseQueue('{"a":1}')).toEqual([]);
   });
 
-  it("keeps valid items and drops malformed ones", () => {
+  it("keeps valid create, update, and delete items and drops malformed ones", () => {
     const good = item("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    const update = updateItem("uuuuuuuu-uuuu-4uuu-8uuu-uuuuuuuuuuuu", TX_A);
+    const del = deleteItem("dddddddd-dddd-4ddd-8ddd-dddddddddddd", TX_B);
     const list = [
       good,
+      update,
+      del,
       { ...good, clientId: "" },
       { ...good, payload: { ...good.payload, amount: 0 } },
       { ...good, payload: { ...good.payload, type: "saldo" } },
       { ...good, userId: undefined },
+      { ...good, action: "arsip" },
+      { ...update, transactionId: null },
+      { ...update, payload: null },
+      { ...del, transactionId: null },
+      { ...del, display: { ...display(), description: "" } },
       "string",
       null,
     ];
-    expect(parseQueue(JSON.stringify(list))).toEqual([good]);
+    expect(parseQueue(JSON.stringify(list))).toEqual([good, update, del]);
+  });
+
+  it("upgrades legacy create items without action and minimal display", () => {
+    const legacy = {
+      clientId: "legacy",
+      userId: USER_A,
+      queuedAt: "2027-01-03T08:00:00.000Z",
+      payload: payload(),
+      display: { walletName: "BCA", categoryName: "Makan & Minum", toWalletName: null },
+      error: null,
+    };
+    const parsed = parseQueue(JSON.stringify([legacy]));
+    expect(parsed).toEqual([
+      item("legacy", { queuedAt: "2027-01-03T08:00:00.000Z" }),
+    ]);
+  });
+
+  it("normalizes missing optional payload fields and error values", () => {
+    const raw = item("cid");
+    const parsed = parseQueue(
+      JSON.stringify([
+        {
+          ...raw,
+          payload: {
+            type: "expense",
+            wallet_id: WALLET_ID,
+            amount: 25_000,
+            description: "Kopi",
+            date: "2027-01-03",
+          },
+          display: { walletName: "BCA", categoryName: "Makan & Minum" },
+        },
+      ]),
+    );
+    expect(parsed).toEqual([
+      item("cid", {
+        payload: payload({ to_wallet_id: null, category_id: null, note: null }),
+        display: display({ toWalletName: null }),
+      }),
+    ]);
   });
 });
 
@@ -107,10 +207,13 @@ describe("queue storage", () => {
     const storage = memoryStorage();
     const a = item("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
     enqueueTransaction(a, storage);
-    enqueueTransaction({ ...a, payload: payload({ amount: 30_000 }) }, storage);
+    enqueueTransaction(
+      { ...a, payload: payload({ amount: 30_000 }), display: display({ amount: 30_000 }) },
+      storage,
+    );
     const queue = readQueue(storage);
     expect(queue).toHaveLength(1);
-    expect(queue[0].payload.amount).toBe(30_000);
+    expect(queue[0].payload?.amount).toBe(30_000);
   });
 
   it("removeQueueItem removes only the matching clientId", () => {
@@ -162,6 +265,46 @@ describe("queue storage", () => {
   });
 });
 
+describe("enqueueOfflineItem compaction", () => {
+  it("replaces a pending update for the same transaction with the latest update", () => {
+    const storage = memoryStorage();
+    enqueueOfflineItem(updateItem("u1", TX_A), storage);
+    enqueueOfflineItem(
+      updateItem("u2", TX_A, {
+        payload: payload({ amount: 45_000, description: "Kopi besar" }),
+        display: display({ amount: 45_000, description: "Kopi besar" }),
+      }),
+      storage,
+    );
+    const queue = readQueue(storage);
+    expect(queue.map((entry) => entry.clientId)).toEqual(["u2"]);
+    expect(queue[0].payload?.amount).toBe(45_000);
+    expect(queue[0].action).toBe("update");
+  });
+
+  it("delete supersedes a pending update and update supersedes a pending delete for the same transaction", () => {
+    const storage = memoryStorage();
+    enqueueOfflineItem(updateItem("u1", TX_A), storage);
+    enqueueOfflineItem(deleteItem("d1", TX_A), storage);
+    expect(readQueue(storage)).toEqual([deleteItem("d1", TX_A)]);
+
+    enqueueOfflineItem(updateItem("u2", TX_A), storage);
+    expect(readQueue(storage)).toEqual([updateItem("u2", TX_A)]);
+  });
+
+  it("keeps items for other transactions and create items intact", () => {
+    const storage = memoryStorage();
+    enqueueOfflineItem(deleteItem("dB", TX_B), storage);
+    enqueueOfflineItem(item("c1"), storage);
+    enqueueOfflineItem(updateItem("u1", TX_A), storage);
+    enqueueOfflineItem(updateItem("u2", TX_A), storage);
+    const queue = readQueue(storage);
+    expect(queue.map((entry) => entry.clientId)).toEqual(["dB", "c1", "u2"]);
+    expect(queue[0].action).toBe("delete");
+    expect(queue[1].action).toBe("create");
+  });
+});
+
 describe("createQueueItem", () => {
   it("resolves wallet, category, and target wallet names for display", () => {
     const created = createQueueItem(
@@ -175,9 +318,15 @@ describe("createQueueItem", () => {
       clientId: "cid",
       userId: USER_A,
       queuedAt: "2027-01-03T09:00:00.000Z",
+      action: "create",
+      transactionId: null,
       error: null,
     });
     expect(created.display).toEqual({
+      type: "transfer",
+      description: "Kopi",
+      amount: 25_000,
+      date: "2027-01-03",
       walletName: "BCA",
       categoryName: "Transfer",
       toWalletName: "GoPay",
@@ -192,10 +341,95 @@ describe("createQueueItem", () => {
       lookups,
     );
     expect(created.display).toEqual({
+      type: "expense",
+      description: "Kopi",
+      amount: 25_000,
+      date: "2027-01-03",
       walletName: "Dompet",
       categoryName: "Tanpa kategori",
       toWalletName: null,
     });
+  });
+});
+
+describe("createUpdateQueueItem / createDeleteQueueItem", () => {
+  it("builds an update item with the transaction id and refreshed display", () => {
+    const created = createUpdateQueueItem(
+      "cid",
+      USER_A,
+      TX_A,
+      payload({ amount: 40_000, description: "Kopi susu" }),
+      lookups,
+      "2027-01-03T10:00:00.000Z",
+    );
+    expect(created).toMatchObject({
+      action: "update",
+      transactionId: TX_A,
+      queuedAt: "2027-01-03T10:00:00.000Z",
+      error: null,
+    });
+    expect(created.payload?.amount).toBe(40_000);
+    expect(created.display).toMatchObject({ description: "Kopi susu", amount: 40_000 });
+  });
+
+  it("builds a delete item with a display snapshot and no payload", () => {
+    const created = createDeleteQueueItem(
+      "cid",
+      USER_A,
+      TX_B,
+      display({ description: "Makan siang", amount: 55_000 }),
+      "2027-01-03T11:00:00.000Z",
+    );
+    expect(created).toEqual({
+      clientId: "cid",
+      userId: USER_A,
+      queuedAt: "2027-01-03T11:00:00.000Z",
+      action: "delete",
+      transactionId: TX_B,
+      payload: null,
+      display: display({ description: "Makan siang", amount: 55_000 }),
+      error: null,
+    });
+  });
+});
+
+describe("buildQueueFormData", () => {
+  it("builds create form data with client_id and transaction fields", () => {
+    const formData = buildQueueFormData(
+      item("cid", {
+        payload: payload({
+          type: "transfer",
+          to_wallet_id: WALLET_2,
+          category_id: null,
+          note: "Tabungan",
+        }),
+      }),
+    );
+    expect(formData).not.toBeNull();
+    expect(formData?.get("type")).toBe("transfer");
+    expect(formData?.get("wallet_id")).toBe(WALLET_ID);
+    expect(formData?.get("to_wallet_id")).toBe(WALLET_2);
+    expect(formData?.get("category_id")).toBe("");
+    expect(formData?.get("amount")).toBe("25000");
+    expect(formData?.get("description")).toBe("Kopi");
+    expect(formData?.get("note")).toBe("Tabungan");
+    expect(formData?.get("date")).toBe("2027-01-03");
+    expect(formData?.get("client_id")).toBe("cid");
+    expect(formData?.get("id")).toBeNull();
+  });
+
+  it("builds update form data with id and without client_id", () => {
+    const formData = buildQueueFormData(updateItem("cid", TX_A));
+    expect(formData?.get("id")).toBe(TX_A);
+    expect(formData?.get("client_id")).toBeNull();
+    expect(formData?.get("amount")).toBe("30000");
+    expect(formData?.get("description")).toBe("Kopi susu");
+  });
+
+  it("returns null for delete items and incomplete payloads", () => {
+    expect(buildQueueFormData(deleteItem("cid", TX_A))).toBeNull();
+    expect(buildQueueFormData(item("cid", { payload: null }))).toBeNull();
+    expect(buildQueueFormData(updateItem("cid", TX_A, { transactionId: null }))).toBeNull();
   });
 });
 
@@ -220,6 +454,21 @@ describe("syncOfflineQueue", () => {
     });
     expect(seen).toEqual(["a", "b"]);
     expect(outcome).toEqual({ sentIds: ["a", "b"], errors: [], stopped: false });
+  });
+
+  it("sends create, update, and delete items in queue order", async () => {
+    const queue = [
+      item("c1"),
+      updateItem("u1", TX_A),
+      deleteItem("d1", TX_B),
+    ];
+    const seen: string[] = [];
+    const outcome = await syncOfflineQueue(queue, async (entry) => {
+      seen.push(`${entry.action}:${entry.clientId}`);
+      return { status: "sent" };
+    });
+    expect(seen).toEqual(["create:c1", "update:u1", "delete:d1"]);
+    expect(outcome.sentIds).toEqual(["c1", "u1", "d1"]);
   });
 
   it("keeps invalid items with a message and continues with the rest", async () => {
@@ -284,6 +533,46 @@ describe("classifyTransactionResult", () => {
       message: "Gagal menyimpan transaksi. Coba lagi sebentar lagi.",
     });
     expect(classifyTransactionResult(undefined)).toEqual({ status: "retry", message: null });
+  });
+});
+
+describe("classifyQueueResult for update and delete", () => {
+  it("treats a missing transaction on delete as already done (idempotent)", () => {
+    expect(classifyQueueResult("delete", { message: "Transaksi tidak ditemukan." })).toEqual({
+      status: "sent",
+    });
+    expect(classifyQueueResult("delete", { ok: true, id: TX_A })).toEqual({ status: "sent" });
+  });
+
+  it("keeps delete retryable on session and server errors", () => {
+    expect(classifyQueueResult("delete", { message: "Sesi habis." })).toEqual({
+      status: "retry",
+      message: "Sesi habis. Masuk lagi untuk mengirim antrean.",
+    });
+    expect(classifyQueueResult("delete", { message: "Gagal menghapus transaksi. Coba lagi." })).toEqual({
+      status: "retry",
+      message: "Gagal menghapus transaksi. Coba lagi.",
+    });
+  });
+
+  it("treats a missing transaction on update as a permanent validation error", () => {
+    expect(classifyQueueResult("update", { message: "Transaksi tidak ditemukan." })).toEqual({
+      status: "invalid",
+      message: "Transaksi tidak ditemukan.",
+    });
+    expect(classifyQueueResult("update", { fields: { wallet_id: "Dompet sudah diarsipkan." } })).toEqual({
+      status: "invalid",
+      message: "Dompet sudah diarsipkan.",
+    });
+    expect(classifyQueueResult("update", { message: "Sesi habis. Muat ulang halaman lalu coba lagi." })).toEqual({
+      status: "retry",
+      message: "Sesi habis. Masuk lagi untuk mengirim antrean.",
+    });
+    expect(classifyQueueResult("update", { message: "Gagal menyimpan perubahan." })).toEqual({
+      status: "retry",
+      message: "Gagal menyimpan perubahan.",
+    });
+    expect(classifyQueueResult("update", { ok: true, id: TX_A })).toEqual({ status: "sent" });
   });
 });
 

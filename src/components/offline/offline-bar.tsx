@@ -8,14 +8,26 @@ import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { formatDateID } from "@/lib/finance/range";
-import { retryableQueueItems } from "@/lib/offline/queue";
+import { retryableQueueItems, type OfflineQueueAction } from "@/lib/offline/queue";
 
 const TYPE_LABEL = { expense: "Pengeluaran", income: "Pemasukan", transfer: "Transfer" } as const;
 
+const ACTION_LABEL: Record<OfflineQueueAction, string> = {
+  create: "Baru",
+  update: "Ubah",
+  delete: "Hapus",
+};
+
+const ACTION_BLOCK: Record<OfflineQueueAction, string> = {
+  create: "bg-block-blue",
+  update: "bg-block-orange",
+  delete: "bg-block-pink",
+};
+
 /**
- * Bar status offline & antrean transaksi, dirender di dalam konten halaman
- * (sudah memiliki padding horizontal dari AppShell). Tampil hanya saat
- * perangkat offline atau masih ada transaksi yang belum terkirim.
+ * Bar status offline & antrean perubahan transaksi, dirender di dalam konten
+ * halaman (sudah memiliki padding horizontal dari AppShell). Tampil hanya saat
+ * perangkat offline atau masih ada perubahan yang belum terkirim.
  */
 export function OfflineBar({ userId }: { userId: string }) {
   const { queue, online, syncing, syncNow, removeItem, retryItem } = useOfflineQueue(userId);
@@ -29,20 +41,20 @@ export function OfflineBar({ userId }: { userId: string }) {
   const title = !online
     ? "Kamu sedang offline"
     : syncing
-      ? "Mengirim transaksi…"
-      : `${queue.length} transaksi menunggu dikirim`;
+      ? "Mengirim perubahan…"
+      : `${queue.length} perubahan menunggu dikirim`;
 
   const subtitle = !online
     ? queue.length > 0
-      ? `${queue.length} transaksi tersimpan di perangkat ini dan akan dikirim otomatis saat online.`
-      : "Transaksi baru akan disimpan di perangkat lalu dikirim otomatis saat koneksi kembali."
+      ? `${queue.length} perubahan tersimpan di perangkat ini dan akan dikirim otomatis saat online.`
+      : "Transaksi baru, edit, dan hapus akan disimpan di perangkat lalu dikirim otomatis saat koneksi kembali."
     : hasErrors
-      ? "Sebagian transaksi ditolak. Periksa lalu kirim ulang atau hapus."
-      : "Transaksi tersimpan di perangkat dan sedang dikirim ke server.";
+      ? "Sebagian perubahan ditolak. Periksa lalu kirim ulang atau buang."
+      : "Perubahan tersimpan di perangkat dan sedang dikirim ke server.";
 
   return (
     <section
-      aria-label="Status offline dan antrean transaksi"
+      aria-label="Status offline dan antrean perubahan transaksi"
       className={cn(
         "hb-enter mb-5 rounded-card border-2 border-ink p-4 text-ink shadow-ink",
         !online ? "bg-block-orange" : hasErrors ? "bg-block-red text-block-danger" : "bg-accent",
@@ -102,17 +114,29 @@ export function OfflineBar({ userId }: { userId: string }) {
                 <li key={item.clientId} className="rounded-xl border-2 border-ink bg-paper p-3 text-ink">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-bold">{item.payload.description}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={cn(
+                            "inline-flex shrink-0 rounded-full border-2 border-ink px-1.5 py-0.5 text-[10px] font-bold text-ink",
+                            ACTION_BLOCK[item.action],
+                          )}
+                        >
+                          {ACTION_LABEL[item.action]}
+                        </span>
+                        <p className="min-w-0 truncate text-xs font-bold">
+                          {item.display.description}
+                        </p>
+                      </div>
                       <p className="mt-0.5 truncate text-[11px] font-medium text-ink/70">
-                        {TYPE_LABEL[item.payload.type]} · {item.display.categoryName} ·{" "}
+                        {TYPE_LABEL[item.display.type]} · {item.display.categoryName} ·{" "}
                         {item.display.walletName}
-                        {item.payload.type === "transfer" && item.display.toWalletName
+                        {item.display.type === "transfer" && item.display.toWalletName
                           ? ` → ${item.display.toWalletName}`
                           : ""}{" "}
-                        · {formatDateID(item.payload.date)}
+                        · {formatDateID(item.display.date)}
                       </p>
                       <p className="tabular mt-1 text-xs font-bold">
-                        <Money amount={item.payload.amount} />
+                        <Money amount={item.display.amount} />
                       </p>
                       {item.error ? (
                         <p className="mt-1 text-[11px] font-semibold text-block-danger" role="alert">
@@ -138,10 +162,11 @@ export function OfflineBar({ userId }: { userId: string }) {
                         size="md"
                         disabled={syncing}
                         onClick={() => removeItem(item.clientId)}
+                        aria-label={`Buang ${item.display.description} dari antrean`}
                         className="min-h-9 px-2 text-[11px] text-block-danger hover:bg-block-red hover:text-block-danger"
                         leading={<Trash2 aria-hidden className="size-3.5" />}
                       >
-                        Hapus
+                        Buang
                       </Button>
                     </div>
                   </div>

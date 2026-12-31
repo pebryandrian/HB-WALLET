@@ -46,6 +46,7 @@ async function TransactionsContent() {
     <TransactionList
       transactions={transactions}
       categories={categories}
+      userId={user.id}
       monthStartDay={profile?.month_start_day ?? 1}
     />
   );

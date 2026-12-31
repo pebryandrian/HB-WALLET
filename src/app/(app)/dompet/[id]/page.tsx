@@ -100,6 +100,7 @@ async function WalletDetailContent({ params }: { params: Promise<{ id: string }>
         <TransactionList
           transactions={walletTx}
           categories={txData.categories}
+          userId={user.id}
           monthStartDay={profile?.month_start_day ?? 1}
         />
       </section>
