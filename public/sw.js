@@ -29,6 +29,7 @@ const APP_PAGES = new Set([
   "/transaksi/baru",
   "/budget",
   "/laporan",
+  "/laporan/cetak",
   "/dompet",
   "/kategori",
   "/berulang",

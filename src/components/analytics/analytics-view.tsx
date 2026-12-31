@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
+import { ChevronLeft, ChevronRight, LoaderCircle, Printer } from "lucide-react";
 import { Money } from "@/components/privacy/privacy-provider";
 import { cn } from "@/lib/cn";
+import { fiscalPeriodOf, parseISODate, toISODate } from "@/lib/finance/period";
 import {
   STATS_PERIODS,
   STATS_PERIOD_LABEL,
@@ -164,6 +166,7 @@ export function AnalyticsView({
   const hasData = summary.count > 0;
   const loadingPrev = pending !== null && current.arrowStep === -1;
   const loadingNext = pending !== null && current.arrowStep === 1;
+  const printMonthISO = toISODate(fiscalPeriodOf(parseISODate(shown.anchorISO), monthStartDay).monthStart);
 
   return (
     <div className="space-y-5">
@@ -229,6 +232,15 @@ export function AnalyticsView({
               <ChevronRight aria-hidden className="size-5 stroke-[2.5]" />
             )}
           </button>
+        </div>
+
+        <div className="flex justify-end">
+          <Link
+            href={`/laporan/cetak?month=${printMonthISO}`}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border-2 border-border bg-surface px-3 text-xs font-bold text-fg shadow-nb-xs transition hover:bg-surface-2 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
+          >
+            <Printer aria-hidden className="size-4" /> Cetak laporan bulanan
+          </Link>
         </div>
       </div>
 

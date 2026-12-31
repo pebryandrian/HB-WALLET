@@ -28,7 +28,8 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | **Transaksi** | Catat/ubah/detail, riwayat + cari + filter, soft delete + undo |
 | **Budget** | Total & per kategori, rollover, progress berwarna, ringkasan aturan 50/30/20 (porsi bisa diubah, default 50/30/20), tombol **Isi budget dari 50/30/20** untuk membuat batas kategori + total otomatis dari pemasukan periode |
 | **Mode privasi (sembunyikan saldo)** | Tombol mata di header semua halaman: semua nominal diganti `Rp•••••` tanpa mengubah data; preferensi perangkat di `localStorage` + cookie `hb-privacy`, diterapkan skrip inline sebelum paint sehingga angka asli tidak berkedip saat muat ulang |
-| **Kunci aplikasi (PIN)** | PIN 4–6 angka lewat PBKDF2-SHA256 + salt (hanya hash tersimpan di perangkat, tanpa server); layar kunci menutupi isi aplikasi saat dibuka / kembali dari latar belakang setelah batas waktu (1–30 menit atau langsung), tombol kunci otomatis & ganti/matikan PIN di Pengaturan; keluar akun otomatis mencabut kunci |
+| **Kunci aplikasi (PIN)** | PIN 4–6 angka lewat PBKDF2-SHA256 + salt (hanya hash tersimpan di perangkat, tanpa server); layar kunci menutupi isi aplikasi saat dibuka / kembali dari latar belakang setelah batas waktu (1–30 menit atau langsung), tombol cepat **Kunci sekarang** di header + kunci otomatis & ganti/matikan PIN di Pengaturan, isi disembunyikan di app switcher, jalur "Lupa PIN? Keluar & hapus kunci"; keluar akun otomatis mencabut kunci |
+| **Laporan bulanan cetak / PDF** | Halaman `/laporan/cetak` (tautan "Cetak laporan bulanan" di Statistik + navigasi bulan): ringkasan pemasukan/pengeluaran/selisih, saldo & kekayaan bersih, budget total + per kategori, aturan 50/30/20, rincian pengeluaran/pemasukan per kategori; tombol **Cetak / Simpan PDF** memakai dialog cetak browser + CSS `@media print` (tanpa library) |
 | **Template budget 50/30/20 dengan pratinjau** | Di `/budget` tombol **Lihat pratinjau** menampilkan rincian batas tiap kategori + total sebelum **Terapkan template 50/30/20**; langkah Budget di onboarding memakai template yang sama dari pemasukan bulanan yang diisi pengguna (atau budget total manual) |
 | **Dashboard** | Saldo, sisa budget, transaksi terakhir, breakdown kategori |
 | **Statistik** | Ringkasan, tren harian, perbandingan periode, kebocoran kecil |
@@ -383,7 +384,10 @@ tests/buckets-loader.test.ts     # loader /budget: target per bucket, pemasukan,
 tests/budget-template.test.ts    # template 50/30/20: pembagian per kelompok, pembulatan, lewati yang sudah ada
 tests/budget-template-preview.test.ts  # pratinjau template sebelum diterapkan (rincian, total, dilewati)
 tests/onboarding-budget.test.ts   # langkah budget onboarding: template dari pemasukan, total manual, validasi
+tests/onboarding-wizard.test.ts   # pratinjau 50/30/20 live di langkah Budget onboarding + fallback manual
+tests/onboarding-loader.test.ts   # kategori template onboarding + fallback migrasi 0014
 tests/app-lock.test.ts            # kunci aplikasi PIN: hash PBKDF2, buka/kunci, ganti/matikan, gate & pengaturan
+tests/print-button.test.ts        # tombol cetak laporan memanggil window.print + atribut anti-cetak
 tests/privacy.test.ts             # mode privasi: toggle, persistensi, masking nominal & teks notifikasi
 tests/assets.test.ts             # ringkasan aset + rumus kekayaan bersih (dompet + aset + piutang − utang)
 tests/assets-actions.test.ts     # CRUD aset, isolasi pengguna, loader /aset & Beranda, fallback migrasi 0015
@@ -646,7 +650,10 @@ tidak bergantung pada zona waktu mesin.
 24. ~~**Template budget 50/30/20** — tombol di kartu 50/30/20 untuk mengisi batas tiap kategori aktif + budget total dari pemasukan periode; budget yang sudah ada tidak ditimpa~~ ✅ selesai
 25. ~~**Kunci aplikasi (PIN)** — layar kunci saat buka/kembali dari latar belakang, hash PBKDF2 di perangkat, kunci otomatis & ganti/matikan PIN di Pengaturan~~ ✅ selesai
 26. ~~**Pratinjau template 50/30/20 + onboarding** — lihat rincian sebelum menerapkan di `/budget`; langkah Budget onboarding memakai template dari pemasukan bulanan~~ ✅ selesai
-27. **Langkah berikutnya** — build AAB bertanda tangan lalu unggah ke Play Console; build iOS butuh macOS + Xcode
+27. ~~**Polish kunci aplikasi** — tombol "Kunci sekarang" di header, jalur "Lupa PIN?" di layar kunci, isi disembunyikan saat app switcher~~ ✅ selesai
+28. ~~**Pratinjau 50/30/20 di onboarding** — rincian budget per kategori muncul langsung saat pemasukan diisi~~ ✅ selesai
+29. ~~**Laporan bulanan cetak / Simpan PDF** — halaman `/laporan/cetak` + CSS cetak tanpa library~~ ✅ selesai
+30. **Langkah berikutnya** — setoran otomatis tujuan tabungan bulanan (butuh migrasi kecil), antrean offline edit/hapus, atau rilis Play Store saat biaya tersedia
 
 Semua tabel di skema dan fitur inti sudah lengkap; sisa pekerjaan bersifat distribusi & uji
 perangkat.
