@@ -161,9 +161,77 @@ export function lockAppNow(): void {
   emit();
 }
 
+/** Coba lagi buka kunci dibatasi: setelah 5× salah, tunggu 30 detik. */
+export const LOCK_MAX_ATTEMPTS = 5;
+export const LOCK_COOLDOWN_MS = 30_000;
+const LOCK_GUARD_KEY = "hb-app-lock-guard";
+
+interface LockGuardState {
+  fails: number;
+  until: number;
+}
+
+function readGuard(): LockGuardState {
+  if (typeof window === "undefined") return { fails: 0, until: 0 };
+  try {
+    const raw = window.localStorage.getItem(LOCK_GUARD_KEY);
+    if (!raw) return { fails: 0, until: 0 };
+    const data = JSON.parse(raw) as Partial<LockGuardState> | null;
+    return {
+      fails: typeof data?.fails === "number" && data.fails > 0 ? Math.floor(data.fails) : 0,
+      until: typeof data?.until === "number" && data.until > 0 ? data.until : 0,
+    };
+  } catch {
+    return { fails: 0, until: 0 };
+  }
+}
+
+function writeGuard(state: LockGuardState): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (state.fails <= 0 && state.until <= 0) {
+      window.localStorage.removeItem(LOCK_GUARD_KEY);
+    } else {
+      window.localStorage.setItem(LOCK_GUARD_KEY, JSON.stringify(state));
+    }
+  } catch {
+    // storage tidak tersedia
+  }
+}
+
+/** Sisa waktu jeda (ms) sebelum boleh mencoba PIN lagi; 0 = boleh sekarang. */
+export function getLockCooldownRemainingMs(now = Date.now()): number {
+  const guard = readGuard();
+  return guard.until > now ? guard.until - now : 0;
+}
+
+/**
+ * Catat satu percobaan PIN yang salah. Setelah `LOCK_MAX_ATTEMPTS` kali,
+ * pasang jeda `LOCK_COOLDOWN_MS` dan reset hitungan untuk putaran berikutnya.
+ */
+export function registerFailedUnlockAttempt(now = Date.now()): {
+  fails: number;
+  cooldownMs: number;
+} {
+  const guard = readGuard();
+  const fails = guard.fails + 1;
+  if (fails >= LOCK_MAX_ATTEMPTS) {
+    writeGuard({ fails: 0, until: now + LOCK_COOLDOWN_MS });
+    return { fails, cooldownMs: LOCK_COOLDOWN_MS };
+  }
+  writeGuard({ fails, until: guard.until });
+  return { fails, cooldownMs: 0 };
+}
+
+/** Reset hitungan percobaan (dipanggil setelah PIN benar / kunci diubah). */
+export function resetUnlockAttempts(): void {
+  writeGuard({ fails: 0, until: 0 });
+}
+
 /** Hapus kunci dari perangkat tanpa verifikasi (dipakai saat keluar akun). */
 export function clearAppLock(): void {
   sessionUnlocked = false;
+  writeGuard({ fails: 0, until: 0 });
   writeRecord(null);
   syncDocumentLock(false);
 }
@@ -230,6 +298,7 @@ export async function createAppLock(pin: string, autoLockMinutes: number): Promi
     writeRecord(record);
     // Baru saja memasang PIN di halaman Pengaturan: jangan langsung mengunci.
     sessionUnlocked = true;
+    resetUnlockAttempts();
     emit();
     return { ok: true, message: "Kunci aplikasi aktif." };
   } catch {
@@ -270,6 +339,7 @@ export async function changeAppLockPin(
       autoLockMinutes: normalizeAutoLock(autoLockMinutes ?? record.autoLockMinutes),
     });
     sessionUnlocked = true;
+    resetUnlockAttempts();
     emit();
     return { ok: true, message: "PIN aplikasi diperbarui." };
   } catch {

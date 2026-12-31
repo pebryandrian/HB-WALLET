@@ -17,8 +17,11 @@ import {
   createAppLock,
   disableAppLock,
   getAppLockRecord,
+  getLockCooldownRemainingMs,
   isAppLocked,
   lockAppNow,
+  registerFailedUnlockAttempt,
+  resetUnlockAttempts,
   shouldLockAfterBackground,
   subscribeAppLock,
   syncDocumentLock,
@@ -107,11 +110,6 @@ function LockMessage({ result }: { result: AppLockResult | null }) {
 export function AppLockGate() {
   const record = useLockRecord();
   const locked = useLocked();
-  const [pin, setPin] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [checking, setChecking] = useState(false);
-  const [forgotOpen, setForgotOpen] = useState(false);
-  const [signingOut, startSignOut] = useTransition();
 
   // Sinkronkan atribut <html data-lock> (CSS menyembunyikan konten saat terkunci).
   useEffect(() => {
@@ -154,10 +152,32 @@ export function AppLockGate() {
   }, [record]);
 
   if (!record || !locked) return null;
+  return <LockScreen />;
+}
+
+function LockScreen() {
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [signingOut, startSignOut] = useTransition();
+  const [cooldownMs, setCooldownMs] = useState(() => getLockCooldownRemainingMs());
+
+  // Hitung mundur jeda setelah terlalu banyak percobaan salah.
+  useEffect(() => {
+    if (cooldownMs <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldownMs(getLockCooldownRemainingMs());
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [cooldownMs]);
+
+  const coolingDown = cooldownMs > 0;
+  const cooldownSeconds = Math.max(1, Math.ceil(cooldownMs / 1000));
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (checking) return;
+    if (checking || coolingDown) return;
     if (!LOCK_PIN_PATTERN.test(pin)) {
       setError("Masukkan PIN 4–6 angka.");
       return;
@@ -168,10 +188,17 @@ export function AppLockGate() {
     setChecking(false);
     if (ok) {
       setPin("");
+      resetUnlockAttempts();
       unlockAppLock();
     } else {
       setPin("");
-      setError("PIN salah. Coba lagi.");
+      const attempt = registerFailedUnlockAttempt();
+      if (attempt.cooldownMs > 0) {
+        setError(null);
+        setCooldownMs(attempt.cooldownMs);
+      } else {
+        setError("PIN salah. Coba lagi.");
+      }
     }
   }
 
@@ -208,14 +235,25 @@ export function AppLockGate() {
               setError(null);
             }}
             autoFocus
-            disabled={checking}
+            disabled={checking || coolingDown}
           />
-          {error ? (
+          {coolingDown ? (
+            <p role="alert" className="text-xs font-semibold text-danger">
+              Terlalu banyak percobaan. Coba lagi dalam {cooldownSeconds} detik.
+            </p>
+          ) : error ? (
             <p role="alert" className="text-xs font-semibold text-danger">
               {error}
             </p>
           ) : null}
-          <Button type="submit" size="lg" fullWidth loading={checking} leading={<KeyRound className="size-4" />}>
+          <Button
+            type="submit"
+            size="lg"
+            fullWidth
+            loading={checking}
+            disabled={coolingDown}
+            leading={<KeyRound className="size-4" />}
+          >
             Buka
           </Button>
         </form>

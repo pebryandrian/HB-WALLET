@@ -6,6 +6,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 vi.mock("@/lib/auth/actions", () => ({ signOut: vi.fn(async () => undefined) }));
 
 import {
+  getLockCooldownRemainingMs,
+  LOCK_COOLDOWN_MS,
+  LOCK_MAX_ATTEMPTS,
   LOCK_SCRIPT,
   LOCK_STORAGE_KEY,
   changeAppLockPin,
@@ -15,7 +18,9 @@ import {
   getAppLockRecord,
   isAppLocked,
   lockAppNow,
+  registerFailedUnlockAttempt,
   resetAppLockSessionForTests,
+  resetUnlockAttempts,
   shouldLockAfterBackground,
   unlockAppLock,
   updateAutoLockMinutes,
@@ -133,6 +138,39 @@ describe("app lock PIN", () => {
     expect(LOCK_SCRIPT).toContain(LOCK_STORAGE_KEY);
     expect(LOCK_SCRIPT).toContain("dataset.lock");
   });
+
+  it("imposes a 30-second cooldown after 5 wrong attempts", async () => {
+    await createAppLock("2468", 5);
+    resetAppLockSessionForTests();
+    const now = 1_700_000_000_000;
+    for (let i = 0; i < LOCK_MAX_ATTEMPTS - 1; i += 1) {
+      expect(registerFailedUnlockAttempt(now).cooldownMs).toBe(0);
+    }
+    const last = registerFailedUnlockAttempt(now);
+    expect(last.cooldownMs).toBe(LOCK_COOLDOWN_MS);
+    expect(getLockCooldownRemainingMs(now)).toBe(LOCK_COOLDOWN_MS);
+    expect(getLockCooldownRemainingMs(now + LOCK_COOLDOWN_MS)).toBe(0);
+    resetUnlockAttempts();
+    expect(getLockCooldownRemainingMs(now)).toBe(0);
+  });
+
+  it("successful unlock resets the failed attempt counter", async () => {
+    await createAppLock("2468", 5);
+    resetAppLockSessionForTests();
+    render(h(AppLockGate));
+    for (let i = 0; i < 2; i += 1) {
+      fireEvent.change(screen.getByLabelText("PIN"), { target: { value: "0000" } });
+      fireEvent.click(screen.getByRole("button", { name: /Buka/ }));
+      expect(await screen.findByText("PIN salah. Coba lagi.")).toBeTruthy();
+    }
+    fireEvent.change(screen.getByLabelText("PIN"), { target: { value: "2468" } });
+    fireEvent.click(screen.getByRole("button", { name: /Buka/ }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Aplikasi terkunci" })).toBeNull());
+    // After unlocking, registering 5 fresh failures is needed again before cooldown.
+    for (let i = 0; i < LOCK_MAX_ATTEMPTS - 1; i += 1) {
+      expect(registerFailedUnlockAttempt(1_000).cooldownMs).toBe(0);
+    }
+  });
 });
 
 describe("AppLockGate", () => {
@@ -158,6 +196,18 @@ describe("AppLockGate", () => {
   it("renders nothing when no lock is configured", () => {
     const { container } = render(h(AppLockGate));
     expect(container.textContent).toBe("");
+  });
+
+  it("blocks PIN entry while the cooldown from repeated failures is active", async () => {
+    await createAppLock("2468", 5);
+    resetAppLockSessionForTests();
+    const now = Date.now();
+    for (let i = 0; i < LOCK_MAX_ATTEMPTS; i += 1) registerFailedUnlockAttempt(now);
+    render(h(AppLockGate));
+
+    expect(screen.getByText(/Terlalu banyak percobaan\. Coba lagi dalam \d+ detik\./)).toBeTruthy();
+    expect((screen.getByLabelText("PIN") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /Buka/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("shows a recovery path that clears the device lock and signs out", async () => {
