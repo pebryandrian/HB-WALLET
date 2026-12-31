@@ -497,6 +497,44 @@ html[data-privacy="on"] .hb-money-real {
 /* Kunci aplikasi: skrip inline memasang data-lock sebelum paint, lalu gate
    React menyetel "on" selama terkunci. Kerangka aplikasi disembunyikan total
    sampai PIN benar supaya catatan tidak sempat terlihat / terbaca. */
-html[data-lock] [data-app-shell] {
+html[data-lock] [data-app-shell],
+html[data-app-hidden] [data-app-shell] {
   visibility: hidden;
+}
+
+/* Laporan cetak: sembunyikan navigasi & tombol aksi, rapikan margin kertas. */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+  }
+  [data-app-shell] main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  nav[aria-label="Navigasi utama"],
+  .hb-fab-enter,
+  [data-print-hide] {
+    display: none !important;
+  }
+  [data-print-report] {
+    color: #111111 !important;
+  }
+  [data-print-report] .shadow-nb,
+  [data-print-report] .shadow-nb-xs,
+  [data-print-report] .shadow-nb-sm,
+  [data-print-report] .shadow-nb-lg,
+  [data-print-report] .shadow-ink,
+  [data-print-report] .shadow-ink-xs,
+  [data-print-report] .shadow-ink-sm,
+  [data-print-report] .shadow-ink-lg {
+    box-shadow: none !important;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }

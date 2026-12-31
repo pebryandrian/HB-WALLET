@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import type { FormEvent } from "react";
-import { KeyRound, Lock, ShieldCheck } from "lucide-react";
+import { KeyRound, Lock, LogOut, ShieldCheck } from "lucide-react";
 
 import { Brand } from "@/components/layout/brand";
+import { clearSessionLocalData } from "@/components/offline/clear-session-local-data";
 import { Button } from "@/components/ui/button";
+import { signOut } from "@/lib/auth/actions";
 import { cn } from "@/lib/cn";
 import {
   AUTO_LOCK_OPTIONS,
@@ -108,6 +110,8 @@ export function AppLockGate() {
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [signingOut, startSignOut] = useTransition();
 
   // Sinkronkan atribut <html data-lock> (CSS menyembunyikan konten saat terkunci).
   useEffect(() => {
@@ -119,10 +123,14 @@ export function AppLockGate() {
     if (!record) return;
     let hiddenAt: number | null = null;
     const onVisibility = () => {
+      const root = document.documentElement;
       if (document.visibilityState === "hidden") {
         hiddenAt = Date.now();
+        // Samarkan isi di app switcher / screenshot sistem saat aplikasi di latar belakang.
+        root.dataset.appHidden = "on";
         return;
       }
+      if (root.dataset.appHidden) delete root.dataset.appHidden;
       if (hiddenAt !== null) {
         const elapsed = Date.now() - hiddenAt;
         hiddenAt = null;
@@ -134,12 +142,14 @@ export function AppLockGate() {
     };
     const onPageHide = () => {
       hiddenAt = Date.now();
+      document.documentElement.dataset.appHidden = "on";
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", onPageHide);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
+      if (document.documentElement.dataset.appHidden) delete document.documentElement.dataset.appHidden;
     };
   }, [record]);
 
@@ -209,6 +219,42 @@ export function AppLockGate() {
             Buka
           </Button>
         </form>
+
+        <div className="mt-4 border-t-2 border-border pt-3 text-center">
+          {!forgotOpen ? (
+            <button
+              type="button"
+              onClick={() => setForgotOpen(true)}
+              className="text-xs font-semibold text-muted underline decoration-2 underline-offset-2 hover:text-fg"
+            >
+              Lupa PIN?
+            </button>
+          ) : (
+            <div className="hb-enter space-y-2.5 text-left">
+              <p className="text-xs font-medium text-muted">
+                PIN hanya tersimpan di perangkat ini dan tidak bisa dipulihkan. Keluar dari akun
+                akan menghapus kunci di perangkat ini; masuk lagi dengan email &amp; password untuk
+                mengatur PIN baru.
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                fullWidth
+                loading={signingOut}
+                onClick={() => {
+                  startSignOut(async () => {
+                    await clearSessionLocalData();
+                    await signOut();
+                  });
+                }}
+                leading={<LogOut aria-hidden className="size-4" />}
+                className="min-h-10 text-xs text-block-danger"
+              >
+                Keluar &amp; hapus kunci
+              </Button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

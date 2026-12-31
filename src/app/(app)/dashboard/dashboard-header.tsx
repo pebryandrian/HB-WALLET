@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 
+import { LockNowButton } from "@/components/lock/lock-now-button";
 import { PrivacyQuickToggle } from "@/components/privacy/privacy-quick-toggle";
 import { ThemeQuickToggle } from "@/components/theme/theme-quick-toggle";
 import { getViewerProfile } from "@/lib/auth/session";
@@ -27,6 +28,7 @@ export function DashboardHeader() {
         </h1>
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        <LockNowButton />
         <PrivacyQuickToggle />
         <ThemeQuickToggle />
         <Link

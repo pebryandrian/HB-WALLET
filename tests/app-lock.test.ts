@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { createElement as h } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+vi.mock("@/lib/auth/actions", () => ({ signOut: vi.fn(async () => undefined) }));
 
 import {
   LOCK_SCRIPT,
@@ -21,6 +23,8 @@ import {
 } from "@/lib/lock";
 
 const { AppLockGate, AppLockSettings } = await import("@/components/lock/app-lock");
+const { LockNowButton } = await import("@/components/lock/lock-now-button");
+const { signOut } = await import("@/lib/auth/actions");
 
 function installLocalStorage() {
   const store = new Map<string, string>();
@@ -154,6 +158,47 @@ describe("AppLockGate", () => {
   it("renders nothing when no lock is configured", () => {
     const { container } = render(h(AppLockGate));
     expect(container.textContent).toBe("");
+  });
+
+  it("shows a recovery path that clears the device lock and signs out", async () => {
+    await createAppLock("2468", 5);
+    resetAppLockSessionForTests();
+    render(h(AppLockGate));
+
+    fireEvent.click(screen.getByRole("button", { name: "Lupa PIN?" }));
+    expect(screen.getByText(/Keluar dari akun akan menghapus kunci/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Keluar & hapus kunci/ }));
+
+    await waitFor(() => expect(signOut).toHaveBeenCalled());
+    expect(getAppLockRecord()).toBeNull();
+  });
+
+  it("hides the app shell in the app switcher while the page is hidden", async () => {
+    await createAppLock("2468", 5);
+    render(h(AppLockGate));
+
+    let state: DocumentVisibilityState = "hidden";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(document.documentElement.dataset.appHidden).toBe("on");
+
+    state = "visible";
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(document.documentElement.dataset.appHidden).toBeUndefined();
+  });
+});
+
+describe("LockNowButton", () => {
+  it("appears only when a lock exists and locks immediately on click", async () => {
+    const { container, rerender } = render(h(LockNowButton));
+    expect(container.textContent).toBe("");
+
+    await createAppLock("1357", 5);
+    rerender(h(LockNowButton));
+    const button = screen.getByRole("button", { name: "Kunci aplikasi sekarang" });
+    fireEvent.click(button);
+    expect(isAppLocked()).toBe(true);
+    expect(document.documentElement.dataset.lock).toBe("on");
   });
 });
 
