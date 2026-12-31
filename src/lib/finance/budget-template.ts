@@ -38,6 +38,18 @@ function floorThousand(value: number): number {
   return Math.floor(value / 1_000) * 1_000;
 }
 
+/**
+ * Budget total dari template: pemasukan − porsi tabungan (uang yang aman
+ * dibelanjakan), dibulatkan ke bawah ke ribuan. 0 berarti tidak ada budget
+ * total yang perlu dibuat (pemasukan nol, porsi tabungan 100%, atau < Rp1.000).
+ */
+export function buildBucketTotalBudget(income: number, ratios: BucketRatios): number {
+  const safeIncome = Math.max(0, Math.round(income));
+  if (safeIncome <= 0 || ratios.saving >= 100) return 0;
+  const amount = floorThousand((safeIncome * (100 - ratios.saving)) / 100);
+  return amount >= 1_000 ? amount : 0;
+}
+
 export function buildBucketBudgetTemplate(input: {
   income: number;
   ratios: BucketRatios;

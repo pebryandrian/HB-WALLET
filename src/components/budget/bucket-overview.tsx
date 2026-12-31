@@ -2,13 +2,13 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import { Pencil, Sparkles } from "lucide-react";
+import { Pencil } from "lucide-react";
 
 import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { ProgressBar } from "@/components/ui/progress";
-import { applyBucketBudgetTemplate, saveBucketRule, type BudgetState } from "@/lib/budgets/actions";
+import { saveBucketRule, type BudgetState } from "@/lib/budgets/actions";
 import { cn } from "@/lib/cn";
 import type { BucketOverview as BucketOverviewData, BucketSummary } from "@/lib/finance/buckets";
 
@@ -157,42 +157,6 @@ function InlineBucketRuleForm({ ratios }: { ratios: BucketOverviewData["ratios"]
   );
 }
 
-/** Tombol "Isi budget dari 50/30/20" — menerapkan template untuk bulan terpilih. */
-function BucketBudgetTemplateButton({
-  monthISO,
-  disabledHint,
-}: {
-  monthISO: string;
-  disabledHint: string | null;
-}) {
-  const [state, action, pending] = useActionState(applyBucketBudgetTemplate, undefined);
-  return (
-    <div className="mt-4 rounded-xl border-2 border-border bg-surface-2/60 p-3.5">
-      <p className="text-xs font-bold text-fg">Pakai porsi ini untuk budget kategori</p>
-      <p className="mt-1 text-[11px] font-medium text-muted">
-        Buat batas tiap kategori pengeluaran aktif sesuai kelompoknya (dibagi rata per kelompok),
-        plus budget total = pemasukan − tabungan. Budget yang sudah ada tidak ditimpa.
-      </p>
-      <form action={action} className="mt-2.5">
-        <input type="hidden" name="month" value={monthISO} />
-        <Button
-          type="submit"
-          loading={pending}
-          disabled={disabledHint !== null}
-          leading={<Sparkles aria-hidden className="size-4" />}
-          className="min-h-11 w-full text-sm"
-        >
-          Isi budget dari 50/30/20
-        </Button>
-      </form>
-      {disabledHint ? (
-        <p className="mt-2 text-[11px] font-medium text-muted">{disabledHint}</p>
-      ) : null}
-      <StateMessage state={state} />
-    </div>
-  );
-}
-
 /**
  * Kartu aturan 50/30/20 di halaman Budget: target tiap keranjang = porsi ×
  * pemasukan periode, terpakai dari kategori pengeluaran yang sudah dipetakan.
@@ -275,5 +239,3 @@ export function BucketOverviewCard({
     </section>
   );
 }
-
-export { BucketBudgetTemplateButton };

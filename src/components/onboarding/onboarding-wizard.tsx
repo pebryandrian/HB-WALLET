@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { WalletTypePicker } from "@/components/wallet/wallet-type-picker";
-import { saveTotalBudget } from "@/lib/budgets/actions";
 import { cn } from "@/lib/cn";
 import { completeOnboarding } from "@/lib/onboarding/actions";
+import { applyOnboardingBudget } from "@/lib/onboarding/budget-actions";
 import { createWallet } from "@/lib/wallets/actions";
 import type { WalletType } from "@/types/db";
 
@@ -149,24 +149,70 @@ function StepCategories({
 }
 
 function StepBudget({ onDone }: { onDone: () => void }) {
-  const [state, action, pending] = useActionState(saveTotalBudget, undefined);
+  const [state, action, pending] = useActionState(applyOnboardingBudget, undefined);
+  const [income, setIncome] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [useTemplate, setUseTemplate] = useState(true);
 
   useEffect(() => {
     if (state?.ok) onDone();
   }, [state, onDone]);
+
+  const needsTotal = !useTemplate || income <= 0;
 
   return (
     <form action={action} className="flex flex-col gap-5">
       <div>
         <h2 className="font-display text-xl font-bold text-fg">Set budget periode ini</h2>
         <p className="mt-2 text-sm text-muted">
-          Batas total pengeluaran sampai tanggal gajian. Nanti HB Wallet hitung jatah harianmu.
+          Isi pemasukan bulananmu, lalu biar HB Wallet bagi budget ke kategori otomatis dengan
+          aturan 50/30/20 (kebutuhan 50% · keinginan 30% · tabungan 20%).
         </p>
       </div>
 
-      <Field label="Budget total" htmlFor="onb-budget" error={state?.fields?.amount}>
-        <MoneyInput id="onb-budget" name="amount" defaultValue={0} placeholder="3.000.000" />
+      <Field
+        label="Pemasukan bulanan"
+        htmlFor="onb-income"
+        error={state?.fields?.income}
+        hint="Dipakai untuk menghitung template 50/30/20. Bisa dilewati."
+      >
+        <MoneyInput id="onb-income" name="income" defaultValue={0} placeholder="8.000.000" onChange={setIncome} />
       </Field>
+
+      {income > 0 ? (
+        <label className="flex items-start gap-2.5 rounded-xl border-2 border-border bg-surface-2/60 px-3 py-2.5 text-xs font-medium text-fg">
+          <input
+            type="checkbox"
+            name="use_template"
+            checked={useTemplate}
+            onChange={(e) => setUseTemplate(e.target.checked)}
+            className="mt-0.5 size-4 shrink-0 accent-[var(--fg)]"
+          />
+          <span>
+            <span className="block font-bold">Isi otomatis dengan template 50/30/20</span>
+            <span className="mt-0.5 block text-muted">
+              Buat batas budget tiap kategori pengeluaran aktif sesuai kelompoknya, plus budget total
+              = pemasukan − tabungan.
+            </span>
+          </span>
+        </label>
+      ) : (
+        <p className="rounded-xl border-2 border-dashed border-border bg-surface-2/60 px-3 py-2.5 text-xs font-medium text-muted">
+          Kosongkan pemasukan untuk mengisi budget total manual saja. Template 50/30/20 membutuhkan
+          angka pemasukan.
+        </p>
+      )}
+
+      {needsTotal ? (
+        <Field label="Budget total" htmlFor="onb-budget" error={state?.fields?.total_amount}>
+          <MoneyInput id="onb-budget" name="total_amount" defaultValue={0} placeholder="3.000.000" onChange={setTotal} />
+        </Field>
+      ) : (
+        <p className="rounded-xl border-2 border-border bg-block-green px-3 py-2.5 text-xs font-semibold text-ink shadow-nb-xs">
+          Budget total akan dihitung dari pemasukan: 80% × pemasukan (setelah sisihkan tabungan
+          20%).
+        </p>
+      )}
 
       <label className="flex items-start gap-2.5 text-xs font-medium text-muted">
         <input type="checkbox" name="rollover" className="mt-0.5 size-4 shrink-0 accent-[var(--fg)]" />
@@ -182,8 +228,14 @@ function StepBudget({ onDone }: { onDone: () => void }) {
         </p>
       ) : null}
 
-      <Button type="submit" size="lg" fullWidth loading={pending}>
-        Simpan budget
+      <Button
+        type="submit"
+        size="lg"
+        fullWidth
+        loading={pending}
+        disabled={needsTotal && total <= 0}
+      >
+        {useTemplate && income > 0 ? "Buat budget dari 50/30/20" : "Simpan budget"}
       </Button>
       <Button type="button" variant="ghost" fullWidth onClick={onDone}>
         Atur nanti saja

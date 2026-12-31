@@ -7,12 +7,14 @@ import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { BudgetStatusText } from "@/components/budget/budget-status-text";
 import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
-import { BucketOverviewCard, BucketBudgetTemplateButton } from "@/components/budget/bucket-overview";
+import { BucketOverviewCard } from "@/components/budget/bucket-overview";
+import { BucketTemplatePreview } from "@/components/budget/bucket-template-preview";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
 import { Field, Select } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { ProgressBar } from "@/components/ui/progress";
 import { cn } from "@/lib/cn";
+import { buildBucketBudgetTemplate, buildBucketTotalBudget } from "@/lib/finance/budget-template";
 import { renderIcon } from "@/lib/icons";
 import {
   deleteCategoryBudget,
@@ -374,6 +376,23 @@ export function BudgetManager({
   const existingCategoryIds = data.categoryItems
     .map((b) => b.categoryId)
     .filter((id): id is string => Boolean(id));
+  const templatePlan = data.bucketsAvailable
+    ? buildBucketBudgetTemplate({
+        income: data.income,
+        ratios: data.bucketRatios,
+        categories: data.categories.map((c) => ({
+          id: c.id,
+          name: c.name,
+          bucket: c.bucket,
+          archived: c.archived,
+          type: c.type,
+        })),
+        existingCategoryIds,
+      })
+    : null;
+  const templateTotal = data.bucketsAvailable && !data.total
+    ? buildBucketTotalBudget(data.income, data.bucketRatios)
+    : 0;
 
   return (
     <div className="space-y-5">
@@ -414,9 +433,13 @@ export function BudgetManager({
         bucketsAvailable={data.bucketsAvailable}
       />
 
-      {data.bucketsAvailable ? (
-        <BucketBudgetTemplateButton
+      {data.bucketsAvailable && templatePlan ? (
+        <BucketTemplatePreview
           monthISO={data.monthISO}
+          plan={templatePlan}
+          totalAmount={templateTotal}
+          hasTotal={Boolean(data.total)}
+          ratios={data.bucketRatios}
           disabledHint={
             data.income <= 0
               ? "Catat pemasukan di periode ini dulu supaya template bisa dihitung."

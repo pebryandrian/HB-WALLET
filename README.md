@@ -28,6 +28,8 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | **Transaksi** | Catat/ubah/detail, riwayat + cari + filter, soft delete + undo |
 | **Budget** | Total & per kategori, rollover, progress berwarna, ringkasan aturan 50/30/20 (porsi bisa diubah, default 50/30/20), tombol **Isi budget dari 50/30/20** untuk membuat batas kategori + total otomatis dari pemasukan periode |
 | **Mode privasi (sembunyikan saldo)** | Tombol mata di header semua halaman: semua nominal diganti `Rp•••••` tanpa mengubah data; preferensi perangkat di `localStorage` + cookie `hb-privacy`, diterapkan skrip inline sebelum paint sehingga angka asli tidak berkedip saat muat ulang |
+| **Kunci aplikasi (PIN)** | PIN 4–6 angka lewat PBKDF2-SHA256 + salt (hanya hash tersimpan di perangkat, tanpa server); layar kunci menutupi isi aplikasi saat dibuka / kembali dari latar belakang setelah batas waktu (1–30 menit atau langsung), tombol kunci otomatis & ganti/matikan PIN di Pengaturan; keluar akun otomatis mencabut kunci |
+| **Template budget 50/30/20 dengan pratinjau** | Di `/budget` tombol **Lihat pratinjau** menampilkan rincian batas tiap kategori + total sebelum **Terapkan template 50/30/20**; langkah Budget di onboarding memakai template yang sama dari pemasukan bulanan yang diisi pengguna (atau budget total manual) |
 | **Dashboard** | Saldo, sisa budget, transaksi terakhir, breakdown kategori |
 | **Statistik** | Ringkasan, tren harian, perbandingan periode, kebocoran kecil |
 | **Pengaturan** | Profil, tanggal gajian, tema, ubah password, keluar |
@@ -379,7 +381,10 @@ tests/budget.test.ts             # progres budget, rollover, ambang 80/100
 tests/buckets.test.ts            # porsi 50/30/20: default, validasi meta, merge meta, pengelompokan
 tests/buckets-loader.test.ts     # loader /budget: target per bucket, pemasukan, fallback migrasi 0014
 tests/budget-template.test.ts    # template 50/30/20: pembagian per kelompok, pembulatan, lewati yang sudah ada
-tests/privacy.test.ts            # mode privasi: toggle, persistensi, masking nominal & teks notifikasi
+tests/budget-template-preview.test.ts  # pratinjau template sebelum diterapkan (rincian, total, dilewati)
+tests/onboarding-budget.test.ts   # langkah budget onboarding: template dari pemasukan, total manual, validasi
+tests/app-lock.test.ts            # kunci aplikasi PIN: hash PBKDF2, buka/kunci, ganti/matikan, gate & pengaturan
+tests/privacy.test.ts             # mode privasi: toggle, persistensi, masking nominal & teks notifikasi
 tests/assets.test.ts             # ringkasan aset + rumus kekayaan bersih (dompet + aset + piutang − utang)
 tests/assets-actions.test.ts     # CRUD aset, isolasi pengguna, loader /aset & Beranda, fallback migrasi 0015
 tests/daily-safe.test.ts         # periode gajian, hari tersisa, jatah harian
@@ -639,7 +644,9 @@ tidak bergantung pada zona waktu mesin.
 22. ~~**Pengingat jatuh tempo utang/piutang** — notifikasi H-3 s/d 7 hari lewat lewat generator notifikasi + cron, preferensi akun `debt`~~ ✅ selesai
 23. ~~**Mode privasi (sembunyikan saldo)** — tombol mata di header, nominal diganti `Rp•••••` di semua halaman tanpa mengubah data, preferensi perangkat + skrip anti-kedip~~ ✅ selesai
 24. ~~**Template budget 50/30/20** — tombol di kartu 50/30/20 untuk mengisi batas tiap kategori aktif + budget total dari pemasukan periode; budget yang sudah ada tidak ditimpa~~ ✅ selesai
-25. **Langkah berikutnya** — build AAB bertanda tangan lalu unggah ke Play Console; build iOS butuh macOS + Xcode
+25. ~~**Kunci aplikasi (PIN)** — layar kunci saat buka/kembali dari latar belakang, hash PBKDF2 di perangkat, kunci otomatis & ganti/matikan PIN di Pengaturan~~ ✅ selesai
+26. ~~**Pratinjau template 50/30/20 + onboarding** — lihat rincian sebelum menerapkan di `/budget`; langkah Budget onboarding memakai template dari pemasukan bulanan~~ ✅ selesai
+27. **Langkah berikutnya** — build AAB bertanda tangan lalu unggah ke Play Console; build iOS butuh macOS + Xcode
 
 Semua tabel di skema dan fitur inti sudah lengkap; sisa pekerjaan bersifat distribusi & uji
 perangkat.
