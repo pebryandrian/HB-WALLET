@@ -35,6 +35,7 @@ const APP_PAGES = new Set([
   "/notifikasi",
   "/tujuan",
   "/utang",
+  "/aset",
   "/impor",
   "/pengaturan",
 ]);
