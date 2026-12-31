@@ -41,6 +41,7 @@ function activeKindLabels(accountPrefs: NotificationPrefs): string[] {
   return [
     accountPrefs.budget ? "pengingat budget" : null,
     accountPrefs.recurring ? "tagihan rutin" : null,
+    accountPrefs.debt ? "jatuh tempo utang" : null,
     accountPrefs.daily ? "catat harian" : null,
   ].filter((label): label is string => label !== null);
 }

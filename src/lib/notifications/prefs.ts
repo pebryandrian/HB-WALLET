@@ -4,8 +4,8 @@
  * Disimpan di `profiles.meta.notifPrefs` JSONB supaya tidak membutuhkan
  * migrasi baru dan tetap bisa dibaca/ditulis bersama meta lain (mis. tema).
  * Semua field opsional saat dibaca: data lama tanpa `notifPrefs` memakai
- * default `{ budget: true, daily: false, recurring: true }`. Preferensi ini
- * satu-satunya sumber untuk jenis notifikasi (in-app maupun push).
+ * default `{ budget: true, daily: false, recurring: true, debt: true }`.
+ * Preferensi ini satu-satunya sumber untuk jenis notifikasi (in-app maupun push).
  */
 
 export const NOTIFICATION_PREFS_META_KEY = "notifPrefs";
@@ -14,12 +14,15 @@ export interface NotificationPrefs {
   budget: boolean;
   daily: boolean;
   recurring: boolean;
+  /** Pengingat utang/piutang yang mendekati atau melewati jatuh tempo. */
+  debt: boolean;
 }
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   budget: true,
   daily: false,
   recurring: true,
+  debt: true,
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -36,6 +39,7 @@ export function resolveNotificationPrefs(meta: unknown): NotificationPrefs {
     daily: typeof prefs?.daily === "boolean" ? prefs.daily : DEFAULT_NOTIFICATION_PREFS.daily,
     recurring:
       typeof prefs?.recurring === "boolean" ? prefs.recurring : DEFAULT_NOTIFICATION_PREFS.recurring,
+    debt: typeof prefs?.debt === "boolean" ? prefs.debt : DEFAULT_NOTIFICATION_PREFS.debt,
   };
 }
 
@@ -50,6 +54,7 @@ export function mergeNotificationPrefsMeta(
       budget: prefs.budget,
       daily: prefs.daily,
       recurring: prefs.recurring,
+      debt: prefs.debt,
     },
   };
 }

@@ -220,6 +220,56 @@ describe("generateNotifications", () => {
     expect(res.created).toBe(1);
     expect(fake.tables.notifications.map((n) => n.kind)).toEqual(["recurring_due"]);
   });
+
+  it("creates debt due reminders unless the account turned the debt pref off", async () => {
+    const debt = {
+      id: "debt1",
+      user_id: USER_ID,
+      kind: "debt",
+      counterparty: "Budi",
+      amount: 150_000,
+      due_date: "2026-12-29",
+      settled_at: null,
+      note: null,
+      created_at: "2026-12-01T00:00:00.000Z",
+    };
+    const tables = baseTables();
+    tables.notifications = [];
+    tables.budgets = [];
+    tables.transactions = [];
+    tables.recurring_rules = [];
+    tables.debts = [debt];
+    const fake = setup(tables);
+    const res = await generateNotifications(fake.supabase as never, USER_ID, new Date("2026-12-27T10:00:00.000Z"));
+    expect(res.created).toBe(1);
+    expect(fake.tables.notifications[0]).toMatchObject({
+      kind: "debt_due",
+      key: "debt_due:debt1:2026-12-29",
+      payload: { href: "/utang", debt_id: "debt1", kind: "debt", due_date: "2026-12-29", days: 2 },
+    });
+
+    // Idempoten: putaran kedua tidak membuat notifikasi baru.
+    const again = await generateNotifications(fake.supabase as never, USER_ID, new Date("2026-12-27T11:00:00.000Z"));
+    expect(again.created).toBe(0);
+
+    const tables2 = baseTables();
+    tables2.profiles = [
+      {
+        id: USER_ID,
+        month_start_day: 1,
+        meta: { notifPrefs: { budget: false, daily: false, recurring: false, debt: false } },
+      },
+    ];
+    tables2.notifications = [];
+    tables2.budgets = [];
+    tables2.transactions = [];
+    tables2.recurring_rules = [];
+    tables2.debts = [debt];
+    const fake2 = setup(tables2);
+    const off = await generateNotifications(fake2.supabase as never, USER_ID, new Date("2026-12-27T10:00:00.000Z"));
+    expect(off.created).toBe(0);
+    expect(fake2.tables.notifications).toHaveLength(0);
+  });
 });
 
 describe("notification actions", () => {

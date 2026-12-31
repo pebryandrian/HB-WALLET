@@ -160,25 +160,29 @@ describe("saveNotificationPrefs", () => {
     expect(fake.tables.profiles[0].meta).toEqual({
       themeChosen: true,
       timezone: "Asia/Jakarta",
-      notifPrefs: { budget: true, daily: true, recurring: true },
+      notifPrefs: { budget: true, daily: true, recurring: true, debt: true },
     });
   });
 
-  it("starts from the defaults for legacy profiles and keeps the other pref", async () => {
+  it("starts from the defaults for legacy profiles and keeps the other prefs", async () => {
     const { fake } = setup({
       profiles: [{ id: USER_ID, full_name: "Hasna", theme: "dark", month_start_day: 1 }],
     });
     await saveNotificationPrefs({ budget: false });
     expect(fake.tables.profiles[0].meta).toEqual({
-      notifPrefs: { budget: false, daily: false, recurring: true },
+      notifPrefs: { budget: false, daily: false, recurring: true, debt: true },
     });
     await saveNotificationPrefs({ daily: true });
     expect(fake.tables.profiles[0].meta).toEqual({
-      notifPrefs: { budget: false, daily: true, recurring: true },
+      notifPrefs: { budget: false, daily: true, recurring: true, debt: true },
     });
     await saveNotificationPrefs({ recurring: false });
     expect(fake.tables.profiles[0].meta).toEqual({
-      notifPrefs: { budget: false, daily: true, recurring: false },
+      notifPrefs: { budget: false, daily: true, recurring: false, debt: true },
+    });
+    await saveNotificationPrefs({ debt: false });
+    expect(fake.tables.profiles[0].meta).toEqual({
+      notifPrefs: { budget: false, daily: true, recurring: false, debt: false },
     });
   });
 

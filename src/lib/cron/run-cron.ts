@@ -11,7 +11,8 @@ import type { Database } from "@/types/db";
  * 1. Menjalankan aturan transaksi berulang yang jatuh tempo untuk semua user
  *    (`run_due_recurring` dicabut dari anon/authenticated, jadi lewat service role).
  * 2. Membuat notifikasi yang belum ada untuk tiap user: ambang budget 80%/100%
- *    (bila preferensi `budget` aktif), pengingat tagihan rutin, dan pengingat
+ *    (bila preferensi `budget` aktif), pengingat tagihan rutin, pengingat
+ *    jatuh tempo utang/piutang (bila preferensi `debt` aktif), dan pengingat
  *    catat harian (bila preferensi `daily` aktif dan belum ada transaksi hari ini).
  *    Notifikasi baru ikut dikirim sebagai Web Push bila kunci VAPID tersedia.
  *

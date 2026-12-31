@@ -11,7 +11,9 @@ import { notificationHref } from "@/lib/notifications/format";
 import {
   buildBudgetThresholdNotifications,
   buildDailyReminderNotifications,
+  buildDebtDueReminders,
   buildRecurringReminderNotifications,
+  type DebtReminderLite,
   type NotificationCandidate,
   type RecurringRuleLite,
 } from "@/lib/notifications/rules";
@@ -157,7 +159,8 @@ export async function sendPushForNotifications(
  *
  * Preferensi akun di `profiles.meta.notifPrefs` menyaring jenis yang dibuat
  * (berlaku juga untuk push): `budget: false` menonaktifkan peringatan budget,
- * `recurring: false` menonaktifkan pengingat tagihan rutin, `daily: true`
+ * `recurring: false` menonaktifkan pengingat tagihan rutin, `debt: false`
+ * menonaktifkan pengingat jatuh tempo utang/piutang, `daily: true`
  * mengaktifkan pengingat catat harian.
  *
  * Idempoten: kandidat yang `key`-nya sudah tersimpan dilewati, dan unique
@@ -194,6 +197,7 @@ export async function generateNotifications(
     { data: prevTxRows, error: prevTxError },
     { data: categoryRows, error: categoryError },
     { data: ruleRows, error: ruleError },
+    { data: debtRows, error: debtError },
   ] = await Promise.all([
     supabase
       .from("budgets")
@@ -225,6 +229,10 @@ export async function generateNotifications(
       .select("id, name, next_run, remind_days_before, active")
       .eq("user_id", userId)
       .eq("active", true),
+    supabase
+      .from("debts")
+      .select("id, kind, counterparty, amount, due_date, settled_at")
+      .eq("user_id", userId),
   ]);
   assertNoDbError(budgetError, "notification budgets");
   assertNoDbError(prevBudgetError, "notification previous budgets");
@@ -232,6 +240,7 @@ export async function generateNotifications(
   assertNoDbError(prevTxError, "notification previous transactions");
   assertNoDbError(categoryError, "notification categories");
   assertNoDbError(ruleError, "notification recurring rules");
+  assertNoDbError(debtError, "notification debts");
 
   const categoryNames = new Map(
     ((categoryRows ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name]),
@@ -267,6 +276,7 @@ export async function generateNotifications(
     ...(prefs.recurring
       ? buildRecurringReminderNotifications((ruleRows ?? []) as RecurringRuleLite[], todayISO)
       : []),
+    ...(prefs.debt ? buildDebtDueReminders((debtRows ?? []) as DebtReminderLite[], todayISO) : []),
   ];
   if (candidates.length === 0) return { created: 0 };
 

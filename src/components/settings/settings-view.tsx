@@ -69,7 +69,7 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
   const [prefMessage, setPrefMessage] = useState<string | null>(null);
   const [savingPrefs, startSavingPrefs] = useTransition();
 
-  function togglePref(key: "budget" | "daily" | "recurring") {
+  function togglePref(key: "budget" | "daily" | "recurring" | "debt") {
     const next = { ...prefs, [key]: !prefs[key] };
     setPrefs(next);
     setPrefMessage(null);
@@ -212,6 +212,21 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
               checked={prefs.recurring}
               disabled={savingPrefs}
               onChange={() => togglePref("recurring")}
+              className="size-5 accent-[var(--fg)]"
+            />
+          </label>
+          <label className="flex min-h-12 items-center justify-between gap-3 py-2.5">
+            <span>
+              <span className="block text-sm font-semibold text-fg">Pengingat jatuh tempo utang</span>
+              <span className="mt-0.5 block text-xs text-muted">
+                Peringatan saat utang/piutang mendekati atau melewati jatuh tempo (H-3).
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={prefs.debt}
+              disabled={savingPrefs}
+              onChange={() => togglePref("debt")}
               className="size-5 accent-[var(--fg)]"
             />
           </label>

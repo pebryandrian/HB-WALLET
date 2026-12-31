@@ -4,6 +4,7 @@ import { computeBudgetsWithRollover } from "@/lib/finance/budget";
 import {
   buildBudgetThresholdNotifications,
   buildDailyReminderNotifications,
+  buildDebtDueReminders,
   buildRecurringReminderNotifications,
 } from "@/lib/notifications/rules";
 import {
@@ -135,6 +136,7 @@ describe("notification formatting helpers", () => {
     expect(notificationHref("budget_threshold", { href: "//evil.example" })).toBe("/budget");
     expect(notificationHref("recurring_due", null)).toBe("/berulang");
     expect(notificationHref("daily_reminder", null)).toBe("/transaksi/baru");
+    expect(notificationHref("debt_due", null)).toBe("/utang");
     expect(notificationHref("lainnya", {})).toBe("/notifikasi");
   });
 
@@ -142,6 +144,7 @@ describe("notification formatting helpers", () => {
     expect(notificationKindLabel("budget_threshold")).toBe("Budget");
     expect(notificationKindLabel("recurring_due")).toBe("Tagihan rutin");
     expect(notificationKindLabel("daily_reminder")).toBe("Catat harian");
+    expect(notificationKindLabel("debt_due")).toBe("Jatuh tempo");
     expect(notificationKindLabel("lainnya")).toBe("Info");
   });
 
@@ -194,32 +197,115 @@ describe("buildDailyReminderNotifications", () => {
 });
 
 describe("notification preferences", () => {
-  it("defaults to budget and recurring on and daily off for legacy profiles", () => {
+  it("defaults to budget, recurring, and debt on and daily off for legacy profiles", () => {
     expect(resolveNotificationPrefs(null)).toEqual(DEFAULT_NOTIFICATION_PREFS);
-    expect(resolveNotificationPrefs({})).toEqual({ budget: true, daily: false, recurring: true });
-    expect(resolveNotificationPrefs({ themeChosen: true })).toEqual({ budget: true, daily: false, recurring: true });
-    expect(resolveNotificationPrefs("rusak")).toEqual({ budget: true, daily: false, recurring: true });
-  });
-
-  it("reads stored booleans and ignores non-boolean values", () => {
-    expect(resolveNotificationPrefs({ notifPrefs: { budget: false, daily: true, recurring: false } })).toEqual({
-      budget: false,
-      daily: true,
-      recurring: false,
-    });
-    expect(resolveNotificationPrefs({ notifPrefs: { budget: "no", daily: 1, recurring: 0 } })).toEqual({
+    expect(resolveNotificationPrefs({})).toEqual({ budget: true, daily: false, recurring: true, debt: true });
+    expect(resolveNotificationPrefs({ themeChosen: true })).toEqual({
       budget: true,
       daily: false,
       recurring: true,
+      debt: true,
+    });
+    expect(resolveNotificationPrefs("rusak")).toEqual({
+      budget: true,
+      daily: false,
+      recurring: true,
+      debt: true,
+    });
+  });
+
+  it("reads stored booleans and ignores non-boolean values", () => {
+    expect(
+      resolveNotificationPrefs({
+        notifPrefs: { budget: false, daily: true, recurring: false, debt: false },
+      }),
+    ).toEqual({
+      budget: false,
+      daily: true,
+      recurring: false,
+      debt: false,
+    });
+    expect(resolveNotificationPrefs({ notifPrefs: { budget: "no", daily: 1, recurring: 0, debt: "ya" } })).toEqual({
+      budget: true,
+      daily: false,
+      recurring: true,
+      debt: true,
     });
   });
 
   it("merges prefs into meta without dropping other keys", () => {
     expect(
-      mergeNotificationPrefsMeta({ themeChosen: true }, { budget: false, daily: true, recurring: false }),
+      mergeNotificationPrefsMeta(
+        { themeChosen: true },
+        { budget: false, daily: true, recurring: false, debt: false },
+      ),
     ).toEqual({
       themeChosen: true,
-      notifPrefs: { budget: false, daily: true, recurring: false },
+      notifPrefs: { budget: false, daily: true, recurring: false, debt: false },
     });
+  });
+});
+
+describe("buildDebtDueReminders", () => {
+  const today = "2026-12-31";
+  const base = {
+    kind: "debt" as const,
+    counterparty: "Budi",
+    amount: 150_000,
+    settled_at: null,
+  };
+
+  it("reminds debts due today or within the next 3 days", () => {
+    const items = buildDebtDueReminders(
+      [
+        { ...base, id: "d-today", due_date: today },
+        { ...base, id: "d-soon", kind: "receivable", counterparty: "Ani", amount: 2_000_000, due_date: "2027-01-02" },
+      ],
+      today,
+    );
+    expect(items.map((i) => i.key)).toEqual([
+      "debt_due:d-today:2026-12-31",
+      "debt_due:d-soon:2027-01-02",
+    ]);
+    expect(items[0]).toMatchObject({
+      kind: "debt_due",
+      title: "Utang ke Budi jatuh tempo",
+      body: "Rp150.000 · jatuh tempo hari ini (31 Desember 2026).",
+      payload: { href: "/utang", debt_id: "d-today", kind: "debt", due_date: "2026-12-31", days: 0 },
+    });
+    expect(items[1]).toMatchObject({
+      title: "Piutang dari Ani jatuh tempo",
+      body: "Rp2.000.000 · jatuh tempo 2 hari lagi (2 Januari 2027).",
+      payload: { kind: "receivable", days: 2 },
+    });
+  });
+
+  it("reminds recently overdue debts up to 7 days and skips beyond that", () => {
+    const items = buildDebtDueReminders(
+      [
+        { ...base, id: "late-3", due_date: "2026-12-28" },
+        { ...base, id: "late-10", due_date: "2026-12-21" },
+      ],
+      today,
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      key: "debt_due:late-3:2026-12-28",
+      title: "Utang ke Budi terlambat",
+      body: "Rp150.000 · terlambat 3 hari (28 Desember 2026).",
+      payload: { days: -3 },
+    });
+  });
+
+  it("skips settled debts, debts without due date, and far-future debts", () => {
+    const items = buildDebtDueReminders(
+      [
+        { ...base, id: "settled", due_date: today, settled_at: "2026-12-30T00:00:00.000Z" },
+        { ...base, id: "no-date", due_date: null },
+        { ...base, id: "far", due_date: "2027-02-01" },
+      ],
+      today,
+    );
+    expect(items).toEqual([]);
   });
 });

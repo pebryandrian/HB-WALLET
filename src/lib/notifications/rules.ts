@@ -5,6 +5,7 @@ import {
   thresholdNotificationKey,
 } from "@/lib/finance/budget";
 import { addDays, parseISODate, toISODate } from "@/lib/finance/period";
+import { formatRupiah } from "@/lib/finance/format";
 import { formatDateID } from "@/lib/finance/range";
 
 /**
@@ -13,7 +14,7 @@ import { formatDateID } from "@/lib/finance/range";
  * tidak menggandakan notifikasi.
  */
 export interface NotificationCandidate {
-  kind: "budget_threshold" | "recurring_due" | "daily_reminder";
+  kind: "budget_threshold" | "recurring_due" | "daily_reminder" | "debt_due";
   key: string;
   title: string;
   body: string;
@@ -68,6 +69,59 @@ export function buildDailyReminderNotifications(params: {
       payload: { href: "/transaksi/baru", date: params.todayISO },
     },
   ];
+}
+
+export interface DebtReminderLite {
+  id: string;
+  kind: "debt" | "receivable";
+  counterparty: string;
+  amount: number;
+  due_date: string | null;
+  settled_at: string | null;
+}
+
+/** Diingatkan mulai H-3 sebelum jatuh tempo, dan tetap diingatkan sampai 7 hari setelah lewat. */
+export const DEBT_REMINDER_DAYS_BEFORE = 3;
+export const DEBT_REMINDER_OVERDUE_DAYS = 7;
+
+/**
+ * Pengingat jatuh tempo utang/piutang: satu notifikasi per (catatan, tanggal
+ * jatuh tempo) sehingga idempoten dan tidak menagih berulang tiap hari.
+ * Catatan yang sudah lunas atau tanpa jatuh tempo dilewati.
+ */
+export function buildDebtDueReminders(
+  debts: DebtReminderLite[],
+  todayISO: string,
+): NotificationCandidate[] {
+  const today = parseISODate(todayISO);
+  const out: NotificationCandidate[] = [];
+  for (const debt of debts) {
+    if (debt.settled_at || !debt.due_date) continue;
+    const days = Math.round((parseISODate(debt.due_date).getTime() - today.getTime()) / 86_400_000);
+    if (days > DEBT_REMINDER_DAYS_BEFORE || days < -DEBT_REMINDER_OVERDUE_DAYS) continue;
+
+    const subject = debt.kind === "debt" ? `Utang ke ${debt.counterparty}` : `Piutang dari ${debt.counterparty}`;
+    const timing =
+      days === 0
+        ? "jatuh tempo hari ini"
+        : days > 0
+          ? `jatuh tempo ${days} hari lagi`
+          : `terlambat ${Math.abs(days)} hari`;
+    out.push({
+      kind: "debt_due",
+      key: `debt_due:${debt.id}:${debt.due_date}`,
+      title: `${subject} ${days < 0 ? "terlambat" : "jatuh tempo"}`,
+      body: `${formatRupiah(debt.amount)} · ${timing} (${formatDateID(debt.due_date)}).`,
+      payload: {
+        href: "/utang",
+        debt_id: debt.id,
+        kind: debt.kind,
+        due_date: debt.due_date,
+        days,
+      },
+    });
+  }
+  return out;
 }
 
 export interface RecurringRuleLite {

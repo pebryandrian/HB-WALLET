@@ -8,19 +8,29 @@ import { mergeNotificationPrefsMeta, resolveNotificationPrefs } from "@/lib/noti
  * (budget_enabled/recurring_enabled di push_subscriptions) sudah tidak dipakai.
  */
 describe("account notification preferences parity with push", () => {
-  it("defaults match legacy devices: budget and recurring on, daily off", () => {
-    expect(resolveNotificationPrefs(undefined)).toEqual({ budget: true, daily: false, recurring: true });
+  it("defaults match legacy devices: budget, recurring, and debt on, daily off", () => {
+    expect(resolveNotificationPrefs(undefined)).toEqual({
+      budget: true,
+      daily: false,
+      recurring: true,
+      debt: true,
+    });
   });
 
-  it("round-trips all three kinds through meta without losing siblings", () => {
+  it("round-trips all four kinds through meta without losing siblings", () => {
     const saved = mergeNotificationPrefsMeta(
       { themeChosen: true },
-      { budget: false, daily: true, recurring: false },
+      { budget: false, daily: true, recurring: false, debt: false },
     );
     expect(saved).toEqual({
       themeChosen: true,
-      notifPrefs: { budget: false, daily: true, recurring: false },
+      notifPrefs: { budget: false, daily: true, recurring: false, debt: false },
     });
-    expect(resolveNotificationPrefs(saved)).toEqual({ budget: false, daily: true, recurring: false });
+    expect(resolveNotificationPrefs(saved)).toEqual({
+      budget: false,
+      daily: true,
+      recurring: false,
+      debt: false,
+    });
   });
 });

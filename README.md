@@ -35,13 +35,13 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | **Ekspor CSV** | Tombol CSV di halaman Transaksi, mengikuti filter aktif, aman untuk Excel |
 | **Antrean offline + PWA** | Service worker (`public/sw.js`), halaman `/offline`, transaksi offline tersimpan lokal lalu dikirim otomatis (idempoten via `client_id`) |
 | **Notifikasi in-app** | Lonceng di header + halaman `/notifikasi`: peringatan budget 80%/100%, pengingat tagihan rutin, pengingat catat harian, tandai dibaca, hapus |
-| **Tujuan tabungan** | Halaman `/tujuan`: target, tenggat opsional, dompet terkait, tambah setoran, progres, saran tabungan bulanan, arsip |
-| **Utang & piutang** | Halaman `/utang`: catat utang/piutang, jatuh tempo, catatan, tandai lunas, ringkasan total |
+| **Tujuan tabungan** | Halaman `/tujuan`: target, tenggat opsional, dompet terkait, tambah setoran (bila tertaut dompet, setoran otomatis dicatat sebagai transfer dari dompet sumber), progres, saran tabungan bulanan, arsip |
+| **Utang & piutang** | Halaman `/utang`: catat utang/piutang, jatuh tempo, catatan, tandai lunas (opsional sekaligus mencatat pengeluaran/pemasukan), ringkasan total |
 | **Aset & kekayaan bersih** | Halaman `/aset`: catat aset di luar dompet (properti/kendaraan/emas/investasi/lainnya) dengan nilai manual, arsip, ringkasan kekayaan bersih = dompet + aset + piutang − utang; kartu ringkas juga tampil di Beranda |
 | **Berbagi budget (viewer + editor)** | Kode undangan sekali pakai di Pengaturan (role Hanya lihat / Bisa mengubah); pemilik bisa mengganti role anggota; `/budget` menampilkan "Budget bersama" dan editor bisa mengubah batas budget pemilik |
 | **Impor CSV** | Halaman `/impor`: file/paste CSV (format ekspor HB Wallet atau bank/e-wallet), petakan kolom, pratinjau baris + error/duplikat, impor batch idempoten, riwayat di `imports` |
 | **Notifikasi push (PWA)** | Web Push (RFC 8291 + VAPID) di Pengaturan: aktif/nonaktif per perangkat, tombol kirim tes; jenis notifikasi mengikuti preferensi akun (kartu Notifikasi); service worker menampilkan & membuka tautan notifikasi |
-| **Pengingat & penjadwal harian** | Toggle akun **Pengingat budget**, **Pengingat catat harian**, **Pengingat tagihan rutin** di Pengaturan (tersimpan di `profiles.meta.notifPrefs`, ikut semua perangkat); `GET /api/cron` (Vercel Cron 05:00 WIB via `vercel.json`) menjalankan transaksi berulang jatuh tempo + membuat notifikasi (budget 80%/100%, tagihan rutin, pengingat harian bila belum ada transaksi hari itu) lalu mengirim Web Push + push native |
+| **Pengingat & penjadwal harian** | Toggle akun **Pengingat budget**, **Pengingat catat harian**, **Pengingat tagihan rutin**, **Pengingat jatuh tempo utang** di Pengaturan (tersimpan di `profiles.meta.notifPrefs`, ikut semua perangkat); `GET /api/cron` (Vercel Cron 05:00 WIB via `vercel.json`) menjalankan transaksi berulang jatuh tempo + membuat notifikasi (budget 80%/100%, tagihan rutin, jatuh tempo utang/piutang H-3 s/d 7 hari lewat, pengingat harian bila belum ada transaksi hari itu) lalu mengirim Web Push + push native |
 | **Push native (FCM/APNs)** | Aplikasi Android/iOS memakai `@capacitor/push-notifications`: aktif/nonaktif per perangkat, token disimpan di `native_push_tokens`, server mengirim lewat FCM HTTP v1 (Android) / APNs HTTP/2 (iOS) — tanpa SDK Firebase di server (WebCrypto + HTTP/2 bawaan Node) |
 | **Bungkus native (Capacitor)** | Proyek Android & iOS di `android/` + `ios/` (WebView memuat server Next.js produksi), deep link OAuth `app.hbwallet.mobile://auth/callback`, ikon native, tombol kembali Android |
 | **Layar peluncuran (app launch)** | Splash logo + indikator saat aplikasi dibuka (HTML server + animasi CSS, ±350 ms), lalu konten diungkap dengan **circular reveal** dari tengah logo; muat ulang cepat (<10 dtk) melewati splash (`src/components/launch/app-launch.tsx`, `src/lib/launch.ts`) |
@@ -391,7 +391,9 @@ tests/calendar.test.ts           # grid kalender pemilih tanggal
 tests/notifications.test.ts      # kandidat notifikasi budget & tagihan rutin + format
 tests/notification-actions.test.ts  # generate, tandai dibaca, hapus, hitung belum dibaca
 tests/goals-debts.test.ts        # progres tujuan tabungan, tenggat, ringkasan utang/piutang
-tests/goals-debts-actions.test.ts  # CRUD + setoran tujuan & utang/piutang, isolasi antar pengguna
+tests/goals-debts-actions.test.ts  # CRUD + setoran tujuan & utang/piutang (transfer otomatis, pelunasan tercatat), isolasi pengguna
+tests/goals-manager.test.ts        # form setoran: pilihan dompet sumber & petunjuk tautkan dompet
+tests/debts-manager.test.ts        # panel pelunasan: dompet/kategori default, mode tanpa transaksi
 tests/budget-sharing.test.ts     # kode undangan, label kedaluwarsa, peran viewer/editor, model progres budget bersama (rollover)
 tests/budget-sharing-actions.test.ts  # kode undangan, redeem/keluar, anggota, ganti role, editor ubah/hapus batas budget, fallback migrasi
 tests/csv-import.test.ts         # parser CSV, pemetaan kolom, tanggal/nominal fleksibel, rencana impor
@@ -435,12 +437,16 @@ tidak bergantung pada zona waktu mesin.
     budget total & per kategori — memakai `detectThresholdCrossings`, `thresholdMessage`,
     `thresholdNotificationKey` di `src/lib/finance/budget.ts`;
   - aturan berulang aktif yang jatuh tempo dalam `remind_days_before` hari (key sama dengan
-    fungsi SQL `enqueue_recurring_reminders` supaya tidak dobel).
-- **Preferensi akun** (`src/lib/notifications/prefs.ts`): toggle **Pengingat budget** dan
-  **Pengingat catat harian** di Pengaturan disimpan ke `profiles.meta.notifPrefs` lewat server
-  action `saveNotificationPrefs` (kunci `meta` lain seperti `themeChosen` dipertahankan).
+    fungsi SQL `enqueue_recurring_reminders` supaya tidak dobel);
+  - utang/piutang belum lunas yang jatuh tempo dalam 3 hari ke depan atau terlambat maksimal 7
+    hari (key `debt_due:<id>:<due_date>`, href `/utang`, satu kali per tanggal jatuh tempo).
+- **Preferensi akun** (`src/lib/notifications/prefs.ts`): toggle **Pengingat budget**,
+  **Pengingat catat harian**, **Pengingat tagihan rutin**, dan **Pengingat jatuh tempo utang**
+  di Pengaturan disimpan ke `profiles.meta.notifPrefs` lewat server action
+  `saveNotificationPrefs` (kunci `meta` lain seperti `themeChosen` dipertahankan).
   `budget: false` menghentikan peringatan budget, `recurring: false` (default aktif) menghentikan
-  pengingat tagihan rutin, dan `daily: false` (default) berarti pengingat harian tidak dibuat.
+  pengingat tagihan rutin, `debt: false` (default aktif) menghentikan pengingat jatuh tempo
+  utang/piutang, dan `daily: false` (default) berarti pengingat harian tidak dibuat.
   Preferensi yang sama menyaring notifikasi in-app maupun push untuk semua perangkat, jadi tidak
   ada lagi preferensi ganda per perangkat di `PushSettings`.
 - **Pengingat catat harian** (`buildDailyReminderNotifications`): hanya dibuat oleh penjadwal
@@ -472,9 +478,19 @@ tidak bergantung pada zona waktu mesin.
 - **Tujuan tabungan (`/tujuan`)**: target nominal, tenggat opsional (`DatePicker`), dompet
   terkait opsional (`OptionPicker`), setoran tambah/kurangi (`saved_amount` dibatasi 0..target),
   bilah progres, status (Berjalan / Hampir / Tercapai), saran tabungan per bulan, arsip & hapus.
-  Logika murni di `src/lib/finance/goals.ts`, aksi di `src/lib/goals/actions.ts`.
+  Bila tujuan tertaut ke dompet, form setoran menampilkan pilihan **Ambil dari dompet**: setoran
+  yang benar-benar terjadi (setelah dijepit target) otomatis dicatat sebagai **transfer** dari
+  dompet sumber ke dompet tujuan (dan transfer balik saat dikurangi), jadi saldo dompet ikut
+  menyesuaikan dan transaksi muncul di riwayat; pilih "Tanpa catat transfer" untuk hanya
+  memperbarui progres. Logika murni di `src/lib/finance/goals.ts`, aksi di
+  `src/lib/goals/actions.ts`.
 - **Utang & piutang (`/utang`)**: jenis (Saya berutang / Orang berutang), nama pihak, nominal,
-  jatuh tempo opsional, catatan, tandai lunas/belum, hapus, ringkasan total utang/piutang/selisih.
+  jatuh tempo opsional, catatan, tombol **Tandai lunas** membuka panel pelunasan: pilih dompet
+  dan kategori (otomatis mengarah ke kategori "Pelunasan utang"/"Terima piutang" bila ada) untuk
+  sekaligus mencatat **pengeluaran** (utang) atau **pemasukan** (piutang) hari itu, atau pilih
+  "Tanpa catat transaksi" untuk mengubah status saja. Tandai belum lunas tidak menghapus
+  transaksi riwayat. Ringkasan total utang/piutang/selisih.
+  Logika murni di `src/lib/finance/debts.ts`, aksi di `src/lib/debts/actions.ts`.
 - **Aset & kekayaan bersih (`/aset`)**: aset di luar dompet (properti, kendaraan, emas & logam
   mulia, investasi, lainnya) dengan nilai sekarang yang diperbarui manual, catatan, arsip/hapus.
   Kekayaan bersih = saldo dompet aktif (termasuk kartu kredit/paylater) + nilai aset aktif +
@@ -616,7 +632,9 @@ tidak bergantung pada zona waktu mesin.
 18. ~~**Push native FCM/APNs** — plugin `@capacitor/push-notifications`, tabel `native_push_tokens`, pengirim FCM HTTP v1 + APNs HTTP/2, kartu Pengaturan di aplikasi native~~ ✅ selesai (butuh kredensial Firebase/APNs untuk aktif)
 19. ~~**Aturan 50/30/20** — kelompok kategori (`categories.bucket`, migrasi 0014), porsi akun di `profiles.meta.bucketRule`, kartu ringkasan di `/budget`~~ ✅ selesai
 20. ~~**Aset & kekayaan bersih** — halaman `/aset` + tabel `assets` (migrasi 0015), kartu ringkas di Beranda~~ ✅ selesai (terapkan migrasi 0015)
-21. **Langkah berikutnya** — build AAB bertanda tangan lalu unggah ke Play Console; build iOS butuh macOS + Xcode
+21. ~~**Setoran tujuan & pelunasan utang otomatis membuat transaksi** — setoran jadi transfer dompet sumber → dompet tujuan, pelunasan menjadi pengeluaran/pemasukan dari dompet terpilih~~ ✅ selesai
+22. ~~**Pengingat jatuh tempo utang/piutang** — notifikasi H-3 s/d 7 hari lewat lewat generator notifikasi + cron, preferensi akun `debt`~~ ✅ selesai
+23. **Langkah berikutnya** — build AAB bertanda tangan lalu unggah ke Play Console; build iOS butuh macOS + Xcode
 
 Semua tabel di skema dan fitur inti sudah lengkap; sisa pekerjaan bersifat distribusi & uji
 perangkat.

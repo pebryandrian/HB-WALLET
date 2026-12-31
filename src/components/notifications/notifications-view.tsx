@@ -27,6 +27,7 @@ const KIND_BLOCK: Record<string, string> = {
   budget_threshold: "bg-block-orange",
   recurring_due: "bg-block-blue",
   daily_reminder: "bg-block-green",
+  debt_due: "bg-block-yellow",
 };
 
 function Message({ ok, text }: { ok: boolean; text: string }) {

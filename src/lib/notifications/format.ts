@@ -6,7 +6,12 @@ import { renderIcon } from "@/lib/icons";
  * mudah diuji tanpa database.
  */
 
-export const NOTIFICATION_KINDS = ["budget_threshold", "recurring_due", "daily_reminder"] as const;
+export const NOTIFICATION_KINDS = [
+  "budget_threshold",
+  "recurring_due",
+  "daily_reminder",
+  "debt_due",
+] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 /** Nilai default `href` per jenis notifikasi bila payload tidak menyertakannya. */
@@ -14,6 +19,7 @@ export const NOTIFICATION_DEFAULT_HREF: Record<NotificationKind, string> = {
   budget_threshold: "/budget",
   recurring_due: "/berulang",
   daily_reminder: "/transaksi/baru",
+  debt_due: "/utang",
 };
 
 /** Label kategori tampilan untuk jenis notifikasi. */
@@ -21,6 +27,7 @@ export const NOTIFICATION_KIND_LABEL: Record<NotificationKind, string> = {
   budget_threshold: "Budget",
   recurring_due: "Tagihan rutin",
   daily_reminder: "Catat harian",
+  debt_due: "Jatuh tempo",
 };
 
 /** Ikon (kunci di `ICON_MAP` / `renderIcon`) per jenis notifikasi. */
@@ -28,10 +35,16 @@ export const NOTIFICATION_KIND_ICON: Record<NotificationKind, "tag" | "banknote"
   budget_threshold: "tag",
   recurring_due: "banknote",
   daily_reminder: "receipt",
+  debt_due: "receipt",
 };
 
 export function isNotificationKind(value: unknown): value is NotificationKind {
-  return value === "budget_threshold" || value === "recurring_due" || value === "daily_reminder";
+  return (
+    value === "budget_threshold" ||
+    value === "recurring_due" ||
+    value === "daily_reminder" ||
+    value === "debt_due"
+  );
 }
 
 export interface NotificationRow {
