@@ -1,14 +1,21 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Wallet as WalletIcon } from "lucide-react";
 
+import { BucketTemplateBreakdown } from "@/components/budget/bucket-template-preview";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { WalletTypePicker } from "@/components/wallet/wallet-type-picker";
 import { cn } from "@/lib/cn";
+import {
+  buildBucketBudgetTemplate,
+  buildBucketTotalBudget,
+  type TemplateCategory,
+} from "@/lib/finance/budget-template";
+import type { BucketRatios } from "@/lib/finance/buckets";
 import { completeOnboarding } from "@/lib/onboarding/actions";
 import { applyOnboardingBudget } from "@/lib/onboarding/budget-actions";
 import { createWallet } from "@/lib/wallets/actions";
@@ -148,7 +155,17 @@ function StepCategories({
   );
 }
 
-function StepBudget({ onDone }: { onDone: () => void }) {
+function StepBudget({
+  onDone,
+  bucketsAvailable,
+  categories,
+  ratios,
+}: {
+  onDone: () => void;
+  bucketsAvailable: boolean;
+  categories: TemplateCategory[];
+  ratios: BucketRatios;
+}) {
   const [state, action, pending] = useActionState(applyOnboardingBudget, undefined);
   const [income, setIncome] = useState(0);
   const [total, setTotal] = useState(0);
@@ -158,7 +175,21 @@ function StepBudget({ onDone }: { onDone: () => void }) {
     if (state?.ok) onDone();
   }, [state, onDone]);
 
-  const needsTotal = !useTemplate || income <= 0;
+  const templateActive = bucketsAvailable && useTemplate && income > 0;
+  const needsTotal = !templateActive;
+
+  // Pratinjau dihitung di klien dari kategori & porsi yang dikirim server —
+  // rumusnya sama dengan aksi `applyOnboardingBudget` (template-service).
+  const preview = useMemo(() => {
+    if (!templateActive) return null;
+    const plan = buildBucketBudgetTemplate({
+      income,
+      ratios,
+      categories,
+      existingCategoryIds: [],
+    });
+    return { plan, totalAmount: buildBucketTotalBudget(income, ratios) };
+  }, [templateActive, income, ratios, categories]);
 
   return (
     <form action={action} className="flex flex-col gap-5">
@@ -166,7 +197,8 @@ function StepBudget({ onDone }: { onDone: () => void }) {
         <h2 className="font-display text-xl font-bold text-fg">Set budget periode ini</h2>
         <p className="mt-2 text-sm text-muted">
           Isi pemasukan bulananmu, lalu biar HB Wallet bagi budget ke kategori otomatis dengan
-          aturan 50/30/20 (kebutuhan 50% · keinginan 30% · tabungan 20%).
+          aturan 50/30/20 (kebutuhan {ratios.need}% · keinginan {ratios.want}% · tabungan{" "}
+          {ratios.saving}%).
         </p>
       </div>
 
@@ -179,7 +211,12 @@ function StepBudget({ onDone }: { onDone: () => void }) {
         <MoneyInput id="onb-income" name="income" defaultValue={0} placeholder="8.000.000" onChange={setIncome} />
       </Field>
 
-      {income > 0 ? (
+      {!bucketsAvailable ? (
+        <p className="rounded-xl border-2 border-border bg-block-orange px-3 py-2.5 text-xs font-semibold text-ink shadow-nb-xs">
+          Template 50/30/20 belum aktif (migrasi 0014 belum diterapkan). Isi budget total manual
+          dulu; nanti bisa diatur di halaman Budget.
+        </p>
+      ) : income > 0 ? (
         <label className="flex items-start gap-2.5 rounded-xl border-2 border-border bg-surface-2/60 px-3 py-2.5 text-xs font-medium text-fg">
           <input
             type="checkbox"
@@ -203,14 +240,29 @@ function StepBudget({ onDone }: { onDone: () => void }) {
         </p>
       )}
 
+      {preview ? (
+        <div className="hb-enter rounded-xl border-2 border-border bg-surface p-3.5">
+          <p className="text-xs font-bold text-fg">Pratinjau budget dari 50/30/20</p>
+          <div className="mt-2">
+            <BucketTemplateBreakdown
+              plan={preview.plan}
+              totalAmount={preview.totalAmount}
+              hasTotal={false}
+              ratios={ratios}
+              emptyFallback="Pemasukan ini terlalu kecil untuk dibagi ke kategori (minimal Rp1.000 per kategori), atau kategori aktif belum punya kelompok 50/30/20."
+            />
+          </div>
+        </div>
+      ) : null}
+
       {needsTotal ? (
         <Field label="Budget total" htmlFor="onb-budget" error={state?.fields?.total_amount}>
           <MoneyInput id="onb-budget" name="total_amount" defaultValue={0} placeholder="3.000.000" onChange={setTotal} />
         </Field>
       ) : (
         <p className="rounded-xl border-2 border-border bg-block-green px-3 py-2.5 text-xs font-semibold text-ink shadow-nb-xs">
-          Budget total akan dihitung dari pemasukan: 80% × pemasukan (setelah sisihkan tabungan
-          20%).
+          Budget total akan dihitung dari pemasukan: {100 - ratios.saving}% × pemasukan (setelah
+          sisihkan tabungan {ratios.saving}%).
         </p>
       )}
 
@@ -235,7 +287,7 @@ function StepBudget({ onDone }: { onDone: () => void }) {
         loading={pending}
         disabled={needsTotal && total <= 0}
       >
-        {useTemplate && income > 0 ? "Buat budget dari 50/30/20" : "Simpan budget"}
+        {useTemplate && bucketsAvailable && income > 0 ? "Buat budget dari 50/30/20" : "Simpan budget"}
       </Button>
       <Button type="button" variant="ghost" fullWidth onClick={onDone}>
         Atur nanti saja
@@ -266,9 +318,15 @@ function StepFinish() {
 export function OnboardingWizard({
   categoryCount,
   startStep = 0,
+  bucketsAvailable = false,
+  categories = [],
+  ratios = { need: 50, want: 30, saving: 20 },
 }: {
   categoryCount: number;
   startStep?: number;
+  bucketsAvailable?: boolean;
+  categories?: TemplateCategory[];
+  ratios?: BucketRatios;
 }) {
   const [step, setStep] = useState(startStep);
 
@@ -284,7 +342,14 @@ export function OnboardingWizard({
         {step === 1 ? (
           <StepCategories categoryCount={categoryCount} onDone={() => setStep(2)} />
         ) : null}
-        {step === 2 ? <StepBudget onDone={() => setStep(3)} /> : null}
+        {step === 2 ? (
+          <StepBudget
+            onDone={() => setStep(3)}
+            bucketsAvailable={bucketsAvailable}
+            categories={categories}
+            ratios={ratios}
+          />
+        ) : null}
         {step === 3 ? <StepFinish /> : null}
       </div>
     </div>

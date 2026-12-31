@@ -3,8 +3,10 @@ import { redirect } from "next/navigation";
 
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { Brand } from "@/components/layout/brand";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, getViewerProfile } from "@/lib/auth/session";
 import { getSetupStatus } from "@/lib/data/finance";
+import { getOnboardingTemplateCategories } from "@/lib/data/onboarding";
+import { resolveBucketRatios } from "@/lib/finance/buckets";
 
 export const metadata = { title: "Mulai" };
 
@@ -38,11 +40,14 @@ async function OnboardingContent({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  const { supabase, user } = await getCurrentUser();
+  const [{ supabase, user }, profile] = await Promise.all([getCurrentUser(), getViewerProfile()]);
   if (!user) redirect("/masuk");
 
-  const { error } = await searchParams;
-  const { walletCount, categoryCount } = await getSetupStatus(supabase, user.id);
+  const [{ error }, { walletCount, categoryCount }, template] = await Promise.all([
+    searchParams,
+    getSetupStatus(supabase, user.id),
+    getOnboardingTemplateCategories(supabase, user.id),
+  ]);
 
   // If a wallet already exists (e.g. the user left mid-wizard), start at the
   // category step so a duplicate wallet is not created.
@@ -56,7 +61,13 @@ async function OnboardingContent({
           Gagal menyelesaikan onboarding. Coba tekan tombolnya sekali lagi.
         </p>
       ) : null}
-      <OnboardingWizard categoryCount={categoryCount} startStep={walletCount > 0 ? 1 : 0} />
+      <OnboardingWizard
+        categoryCount={categoryCount}
+        startStep={walletCount > 0 ? 1 : 0}
+        bucketsAvailable={template.bucketsAvailable}
+        categories={template.categories}
+        ratios={resolveBucketRatios(profile?.meta)}
+      />
     </>
   );
 }
