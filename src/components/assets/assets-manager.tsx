@@ -20,8 +20,10 @@ import {
 import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
-import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { Disclosure } from "@/components/ui/disclosure";
+import { Field, Input, Textarea } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
+import { OptionPicker, type OptionPickerItem } from "@/components/ui/option-picker";
 import { enterDelay } from "@/components/motion/reveal";
 import { cn } from "@/lib/cn";
 import {
@@ -46,6 +48,16 @@ const KIND_ICON: Record<AssetKind, LucideIcon> = {
   other: Package,
 };
 
+const KIND_OPTIONS: OptionPickerItem[] = ASSET_KINDS.map((kind) => {
+  const Icon = KIND_ICON[kind];
+  return {
+    value: kind,
+    label: ASSET_KIND_META[kind].label,
+    subtitle: ASSET_KIND_META[kind].description,
+    icon: <Icon aria-hidden className="size-4" />,
+  };
+});
+
 function AssetFields({
   asset,
   errors,
@@ -54,6 +66,7 @@ function AssetFields({
   errors?: Record<string, string>;
 }) {
   const suffix = asset?.id ?? "baru";
+  const [kind, setKind] = useState<AssetKind>(asset?.kind ?? "property");
   return (
     <>
       {asset ? <input type="hidden" name="id" value={asset.id} /> : null}
@@ -70,13 +83,16 @@ function AssetFields({
       </Field>
 
       <Field label="Jenis aset" htmlFor={`asset-kind-${suffix}`} error={errors?.kind}>
-        <Select id={`asset-kind-${suffix}`} name="kind" defaultValue={asset?.kind ?? "property"}>
-          {ASSET_KINDS.map((kind) => (
-            <option key={kind} value={kind}>
-              {ASSET_KIND_META[kind].label}
-            </option>
-          ))}
-        </Select>
+        <OptionPicker
+          id={`asset-kind-${suffix}`}
+          name="kind"
+          value={kind}
+          onChange={(next) => setKind(next as AssetKind)}
+          options={KIND_OPTIONS}
+          placeholder="Pilih jenis aset"
+          sheetTitle="Pilih jenis aset"
+          sheetSubtitle="Menentukan kelompok aset di kekayaan bersih."
+        />
       </Field>
 
       <Field
@@ -360,16 +376,13 @@ export function AssetsManager({ data }: { data: AssetsPageData }) {
           ) : null}
 
           {archived.length > 0 ? (
-            <details className="rounded-card border-2 border-border bg-surface px-4 py-3 shadow-nb">
-              <summary className="cursor-pointer text-sm font-semibold text-muted">
-                Aset diarsipkan ({archived.length})
-              </summary>
+            <Disclosure summary={`Aset diarsipkan (${archived.length})`}>
               <ul className="mt-4 space-y-4">
                 {archived.map((asset) => (
                   <AssetCard key={asset.id} asset={asset} />
                 ))}
               </ul>
-            </details>
+            </Disclosure>
           ) : null}
         </>
       )}

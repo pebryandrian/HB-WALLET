@@ -15,11 +15,13 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
 import { DatePicker } from "@/components/ui/date-picker";
-import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { Field, Input, Textarea } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
-import { OptionPicker } from "@/components/ui/option-picker";
+import { OptionPicker, type OptionPickerItem } from "@/components/ui/option-picker";
+import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs";
 import { Money } from "@/components/privacy/privacy-provider";
 import { renderIcon } from "@/lib/icons";
 import { cn } from "@/lib/cn";
@@ -69,13 +71,20 @@ export type RecurringCategory = {
   archived: boolean;
 };
 
-const TYPE_OPTIONS: { value: TransactionType; label: string }[] = [
+const TYPE_OPTIONS: readonly SlidingTabOption<TransactionType>[] = [
   { value: "expense", label: "Pengeluaran" },
   { value: "income", label: "Pemasukan" },
   { value: "transfer", label: "Transfer" },
 ];
 
 const FREQUENCY_OPTIONS = Object.keys(FREQUENCY_LABEL) as Frequency[];
+
+const FREQUENCY_PICKER_OPTIONS: OptionPickerItem[] = FREQUENCY_OPTIONS.map((f) => ({
+  value: f,
+  label: FREQUENCY_LABEL[f],
+  subtitle: FREQUENCY_HINT[f],
+  icon: <Repeat aria-hidden className="size-4" />,
+}));
 
 function RulesetMessage({ state }: { state: RecurringState }) {
   if (!state?.message) return null;
@@ -111,6 +120,7 @@ function RuleFields({
   const [walletId, setWalletId] = useState(defaultWallet);
   const [toWalletId, setToWalletId] = useState(rule?.template.to_wallet_id ?? "");
   const [categoryId, setCategoryId] = useState(rule?.template.category_id ?? "");
+  const [frequency, setFrequency] = useState<Frequency>(rule?.frequency ?? "monthly");
   const [nextRun, setNextRun] = useState(rule?.next_run ?? todayISO);
 
   const walletOptions = wallets
@@ -150,22 +160,17 @@ function RuleFields({
         />
       </Field>
 
-      <Field label="Jenis transaksi" htmlFor={`recurring-type-${suffix}`}>
-        <Select
-          id={`recurring-type-${suffix}`}
-          name="type"
+      <Field label="Jenis transaksi">
+        <SlidingTabs
+          label="Jenis transaksi"
+          options={TYPE_OPTIONS}
           value={type}
-          onChange={(e) => {
-            setType(e.target.value as TransactionType);
+          onChange={(next) => {
+            setType(next);
             setCategoryId("");
           }}
-        >
-          {TYPE_OPTIONS.map((t) => (
-            <option key={t.value} value={t.value}>
-              {t.label}
-            </option>
-          ))}
-        </Select>
+        />
+        <input type="hidden" name="type" value={type} />
       </Field>
 
       <Field label="Nominal" htmlFor={`recurring-amount-${suffix}`}>
@@ -224,33 +229,30 @@ function RuleFields({
         </Field>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3.5">
-        <Field label="Frekuensi" htmlFor={`recurring-frequency-${suffix}`}>
-          <Select
-            id={`recurring-frequency-${suffix}`}
-            name="frequency"
-            defaultValue={rule?.frequency ?? "monthly"}
-          >
-            {FREQUENCY_OPTIONS.map((f) => (
-              <option key={f} value={f}>
-                {FREQUENCY_LABEL[f]} — {FREQUENCY_HINT[f]}
-              </option>
-            ))}
-          </Select>
-        </Field>
+      <Field label="Frekuensi" htmlFor={`recurring-frequency-${suffix}`}>
+        <OptionPicker
+          id={`recurring-frequency-${suffix}`}
+          name="frequency"
+          value={frequency}
+          onChange={(next) => setFrequency(next as Frequency)}
+          options={FREQUENCY_PICKER_OPTIONS}
+          placeholder="Pilih frekuensi"
+          sheetTitle="Pilih frekuensi"
+          sheetSubtitle="Seberapa sering transaksi ini dibuat."
+        />
+      </Field>
 
-        <Field label="Ingatkan (hari)" htmlFor={`recurring-remind-${suffix}`}>
-          <Input
-            id={`recurring-remind-${suffix}`}
-            name="remind_days_before"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={30}
-            defaultValue={rule?.remind_days_before ?? 1}
-          />
-        </Field>
-      </div>
+      <Field label="Ingatkan (hari)" htmlFor={`recurring-remind-${suffix}`}>
+        <Input
+          id={`recurring-remind-${suffix}`}
+          name="remind_days_before"
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={30}
+          defaultValue={rule?.remind_days_before ?? 1}
+        />
+      </Field>
 
       <Field label="Mulai / jatuh tempo berikutnya" htmlFor={`recurring-next-${suffix}`}>
         <DatePicker
@@ -263,32 +265,22 @@ function RuleFields({
       </Field>
 
       <div className="space-y-3 rounded-xl border-2 border-border bg-surface-2 p-4">
-        <label className="flex items-start gap-2.5 text-xs font-medium text-fg">
-          <input
-            type="checkbox"
-            name="auto_post"
-            defaultChecked={rule?.auto_post ?? true}
-            className="mt-0.5 size-4 shrink-0 accent-[var(--fg)]"
-          />
-          <span>
-            <span className="block font-semibold">Catat otomatis</span>
-            <span className="block text-muted">
-              Transaksi dibuat sendiri saat jatuh tempo. Matikan bila hanya ingin diingatkan.
-            </span>
-          </span>
-        </label>
-        <label className="flex items-start gap-2.5 text-xs font-medium text-fg">
-          <input
-            type="checkbox"
-            name="active"
-            defaultChecked={rule?.active ?? true}
-            className="mt-0.5 size-4 shrink-0 accent-[var(--fg)]"
-          />
-          <span>
-            <span className="block font-semibold">Aktif</span>
-            <span className="block text-muted">Matikan untuk menjeda aturan tanpa menghapusnya.</span>
-          </span>
-        </label>
+        <Checkbox
+          id={`recurring-auto-post-${suffix}`}
+          name="auto_post"
+          defaultChecked={rule?.auto_post ?? true}
+          label="Catat otomatis"
+          description="Transaksi dibuat sendiri saat jatuh tempo. Matikan bila hanya ingin diingatkan."
+          labelClassName="font-semibold text-fg"
+        />
+        <Checkbox
+          id={`recurring-active-${suffix}`}
+          name="active"
+          defaultChecked={rule?.active ?? true}
+          label="Aktif"
+          description="Matikan untuk menjeda aturan tanpa menghapusnya."
+          labelClassName="font-semibold text-fg"
+        />
       </div>
 
       <Field label="Catatan (opsional)" htmlFor={`recurring-note-${suffix}`}>

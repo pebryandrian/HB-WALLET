@@ -50,24 +50,56 @@ describe("DebtsManager settle panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tandai lunas" }));
 
     // Dompet default: dompet aktif pertama (arsip tidak ditawarkan).
-    const wallet = screen.getByLabelText("Bayar dari dompet") as HTMLSelectElement;
-    expect(Array.from(wallet.options).map((o) => o.textContent)).toEqual(["Tanpa catat transaksi", "Tunai", "BCA"]);
-    expect(wallet.value).toBe(WALLETS[0].id);
+    expect(document.querySelector("select")).toBeNull();
+    const walletTrigger = screen.getByLabelText("Bayar dari dompet");
+    expect(walletTrigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(walletTrigger.textContent).toContain("Tunai");
+    expect(document.querySelector('input[type="hidden"][name="settle_wallet_id"]')).toHaveProperty(
+      "value",
+      WALLETS[0].id,
+    );
+
+    fireEvent.click(walletTrigger);
+    const walletDialog = screen.getByRole("dialog", { name: "Bayar dari dompet" });
+    const walletOptions = within(walletDialog)
+      .getAllByRole("button")
+      .filter((b) => b.getAttribute("aria-pressed") !== null);
+    expect(walletOptions.map((b) => b.textContent)).toEqual([
+      expect.stringContaining("Tanpa catat transaksi"),
+      expect.stringContaining("Tunai"),
+      expect.stringContaining("BCA"),
+    ]);
+    expect(within(walletDialog).queryByText("Lama")).toBeNull();
+    fireEvent.click(within(walletDialog).getByRole("button", { name: /Tunai/ }));
 
     // Kategori default: kategori pengeluaran yang namanya cocok (bukan "Makan").
-    const category = screen.getByLabelText("Kategori pengeluaran") as HTMLSelectElement;
-    expect(category.value).toBe(CATEGORIES[0].id);
-    expect(Array.from(category.options).map((o) => o.textContent)).toEqual([
-      "Pilih kategori",
-      "Pelunasan utang",
-      "Makan",
+    const categoryTrigger = screen.getByLabelText("Kategori pengeluaran");
+    expect(categoryTrigger.textContent).toContain("Pelunasan utang");
+    expect(document.querySelector('input[type="hidden"][name="settle_category_id"]')).toHaveProperty(
+      "value",
+      CATEGORIES[0].id,
+    );
+
+    fireEvent.click(categoryTrigger);
+    const categoryDialog = screen.getByRole("dialog", { name: "Pilih kategori pengeluaran" });
+    const categoryOptions = within(categoryDialog)
+      .getAllByRole("button")
+      .filter((b) => b.getAttribute("aria-pressed") !== null);
+    expect(categoryOptions.map((b) => b.textContent)).toEqual([
+      expect.stringContaining("Pelunasan utang"),
+      expect.stringContaining("Makan"),
     ]);
+    fireEvent.click(within(categoryDialog).getByRole("button", { name: /Makan/ }));
+    expect(document.querySelector('input[type="hidden"][name="settle_category_id"]')).toHaveProperty(
+      "value",
+      CATEGORIES[1].id,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Tandai lunas & catat" }));
     await waitFor(() => expect(settleDebt).toHaveBeenCalledTimes(1));
     expect(settleDebt).toHaveBeenCalledWith(DEBT.id, {
       walletId: WALLETS[0].id,
-      categoryId: CATEGORIES[0].id,
+      categoryId: CATEGORIES[1].id,
     });
   });
 
@@ -75,9 +107,12 @@ describe("DebtsManager settle panel", () => {
     render(h(DebtsManager, { debts: [DEBT], wallets: WALLETS, categories: CATEGORIES, todayISO: "2026-12-31" }));
     fireEvent.click(screen.getByRole("button", { name: "Tandai lunas" }));
 
-    const wallet = screen.getByLabelText("Bayar dari dompet") as HTMLSelectElement;
-    fireEvent.change(wallet, { target: { value: "" } });
+    fireEvent.click(screen.getByLabelText("Bayar dari dompet"));
+    const dialog = screen.getByRole("dialog", { name: "Bayar dari dompet" });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Tanpa catat transaksi/ }));
+
     expect(screen.queryByLabelText("Kategori pengeluaran")).toBeNull();
+    expect(document.querySelector('input[type="hidden"][name="settle_wallet_id"]')).toHaveProperty("value", "");
     expect(screen.getByRole("button", { name: "Tandai lunas" })).toBeTruthy();
   });
 
@@ -92,8 +127,14 @@ describe("DebtsManager settle panel", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Tandai lunas" }));
     expect(screen.getByLabelText("Terima di dompet")).toBeTruthy();
-    const category = screen.getByLabelText("Kategori pemasukan") as HTMLSelectElement;
-    expect(within(category).getByRole("option", { name: "Gaji" })).toBeTruthy();
-    expect(Array.from(category.options).map((o) => o.textContent)).toEqual(["Pilih kategori", "Gaji"]);
+    const categoryTrigger = screen.getByLabelText("Kategori pemasukan");
+    expect(categoryTrigger.textContent).toContain("Gaji");
+    fireEvent.click(categoryTrigger);
+    const dialog = screen.getByRole("dialog", { name: "Pilih kategori pemasukan" });
+    const options = within(dialog)
+      .getAllByRole("button")
+      .filter((b) => b.getAttribute("aria-pressed") !== null);
+    expect(options.map((b) => b.textContent)).toEqual([expect.stringContaining("Gaji")]);
+    expect(within(dialog).queryByText("Makan")).toBeNull();
   });
 });

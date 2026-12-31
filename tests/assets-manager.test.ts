@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 vi.mock("@/lib/assets/actions", () => ({
   createAsset: vi.fn(async () => ({ ok: true, message: "ok" })),
@@ -78,14 +78,30 @@ describe("AssetsManager", () => {
     fireEvent.click(screen.getByRole("button", { name: "+ Tambah aset" }));
 
     expect(screen.getByLabelText("Nama aset")).toBeTruthy();
-    const kind = screen.getByLabelText("Jenis aset") as HTMLSelectElement;
-    expect(Array.from(kind.options).map((o) => o.value)).toEqual([
-      "property",
-      "vehicle",
-      "gold",
-      "investment",
-      "other",
-    ]);
+    // Jenis aset memakai pemilih bottom-sheet, bukan <select> bawaan.
+    expect(document.querySelector("select")).toBeNull();
+    const trigger = screen.getByLabelText("Jenis aset");
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(trigger.textContent).toContain("Properti");
+
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog", { name: "Pilih jenis aset" });
+    for (const label of [
+      "Properti",
+      "Kendaraan",
+      "Emas & logam mulia",
+      "Investasi",
+      "Lainnya",
+    ]) {
+      expect(within(dialog).getByRole("button", { name: new RegExp(label) })).toBeTruthy();
+    }
+    fireEvent.click(within(dialog).getByRole("button", { name: /Kendaraan/ }));
+
+    const form = trigger.closest("form") as HTMLElement;
+    const hiddenKind = form.querySelector('input[type="hidden"][name="kind"]') as HTMLInputElement;
+    expect(hiddenKind.value).toBe("vehicle");
+    expect(screen.getByLabelText("Jenis aset").textContent).toContain("Kendaraan");
+
     expect(screen.getByLabelText("Nilai sekarang")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Simpan aset/ })).toBeTruthy();
   });

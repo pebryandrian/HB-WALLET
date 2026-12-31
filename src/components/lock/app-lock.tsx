@@ -2,11 +2,13 @@
 
 import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import type { FormEvent } from "react";
-import { KeyRound, Lock, LogOut, ShieldCheck } from "lucide-react";
+import { KeyRound, Lock, LogOut, ShieldCheck, Timer } from "lucide-react";
 
 import { Brand } from "@/components/layout/brand";
 import { clearSessionLocalData } from "@/components/offline/clear-session-local-data";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { OptionPicker } from "@/components/ui/option-picker";
 import { signOut } from "@/lib/auth/actions";
 import { cn } from "@/lib/cn";
 import {
@@ -377,24 +379,24 @@ export function AppLockSettings() {
             Pilih setelah berapa lama di latar belakang aplikasi terkunci lagi.
           </p>
           <div className="mt-3">
-            <label htmlFor="lock-auto-time" className="text-xs font-semibold text-fg">
-              Kunci otomatis setelah
-            </label>
-            <select
-              id="lock-auto-time"
-              value={record.autoLockMinutes}
-              onChange={(event) => {
-                updateAutoLockMinutes(Number(event.target.value));
-                setResult({ ok: true, message: "Waktu kunci otomatis disimpan." });
-              }}
-              className="mt-1.5 min-h-11 w-full rounded-xl border-2 border-border bg-surface px-3 text-sm font-semibold text-fg shadow-nb-xs"
-            >
-              {AUTO_LOCK_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+            <Field label="Kunci otomatis setelah" htmlFor="lock-auto-time">
+              <OptionPicker
+                id="lock-auto-time"
+                name="auto_lock_minutes"
+                value={String(record.autoLockMinutes)}
+                onChange={(next) => {
+                  updateAutoLockMinutes(Number(next));
+                  setResult({ ok: true, message: "Waktu kunci otomatis disimpan." });
+                }}
+                options={AUTO_LOCK_OPTIONS.map((option) => ({
+                  value: String(option.value),
+                  label: option.label,
+                  icon: <Timer aria-hidden className="size-4" />,
+                }))}
+                sheetTitle="Pilih waktu kunci otomatis"
+                sheetSubtitle="Setelah berapa lama di latar belakang aplikasi terkunci lagi."
+              />
+            </Field>
           </div>
 
           <form

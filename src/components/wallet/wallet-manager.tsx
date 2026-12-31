@@ -6,6 +6,7 @@ import { Archive, Check, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion/reveal";
 import { Button } from "@/components/ui/button";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Field, Input } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { WalletCardFace } from "@/components/wallet/wallet-card-face";
@@ -271,16 +272,13 @@ export function WalletManager({ wallets }: { wallets: WalletRow[] }) {
 
       {archived.length > 0 ? (
         <Reveal>
-          <details className="rounded-card border-2 border-border bg-surface px-4 py-3 shadow-nb">
-            <summary className="cursor-pointer text-sm font-semibold text-muted">
-              Dompet diarsipkan ({archived.length})
-            </summary>
+          <Disclosure summary={`Dompet diarsipkan (${archived.length})`}>
             <ul className="mt-4 space-y-3">
               {archived.map((w, index) => (
                 <WalletCard key={w.id} wallet={w} index={index} />
               ))}
             </ul>
-          </details>
+          </Disclosure>
         </Reveal>
       ) : null}
     </div>

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 vi.mock("@/lib/goals/actions", () => ({
   createGoal: vi.fn(async () => ({ ok: true, message: "ok" })),
@@ -42,13 +42,31 @@ describe("GoalsManager deposit form", () => {
     render(h(GoalsManager, { goals: [goal()], wallets: WALLETS, todayISO: "2026-12-31" }));
     fireEvent.click(screen.getByRole("button", { name: /Tambah setoran/ }));
 
-    const select = screen.getByLabelText("Ambil dari dompet") as HTMLSelectElement;
-    expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
-      "Tanpa catat transfer",
-      "Tunai",
-    ]);
+    // Pemilih dompet berupa bottom-sheet, bukan <select> bawaan.
+    expect(document.querySelector("select")).toBeNull();
+    const trigger = screen.getByLabelText("Ambil dari dompet");
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(trigger.textContent).toContain("Tunai");
     // Default: dompet sumber aktif pertama yang bukan dompet tujuan.
-    expect(select.value).toBe(WALLETS[1].id);
+    expect(document.querySelector('input[type="hidden"][name="source_wallet_id"]')).toHaveProperty(
+      "value",
+      WALLETS[1].id,
+    );
+
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog", { name: "Ambil dari dompet" });
+    const options = within(dialog)
+      .getAllByRole("button")
+      .filter((b) => b.getAttribute("aria-pressed") !== null);
+    expect(options.map((b) => b.textContent)).toEqual([
+      expect.stringContaining("Tanpa catat transfer"),
+      expect.stringContaining("Tunai"),
+    ]);
+    expect(within(dialog).queryByText("BCA")).toBeNull();
+    expect(within(dialog).queryByText("Lama")).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /Tanpa catat transfer/ }));
+    expect(document.querySelector('input[type="hidden"][name="source_wallet_id"]')).toHaveProperty("value", "");
     expect(screen.getByText(/transfer ke BCA/)).toBeTruthy();
   });
 

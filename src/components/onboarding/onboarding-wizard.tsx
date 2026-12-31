@@ -6,6 +6,7 @@ import { ArrowRight, Check, Wallet as WalletIcon } from "lucide-react";
 
 import { BucketTemplateBreakdown } from "@/components/budget/bucket-template-preview";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field, Input } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { WalletTypePicker } from "@/components/wallet/wallet-type-picker";
@@ -217,22 +218,16 @@ function StepBudget({
           dulu; nanti bisa diatur di halaman Budget.
         </p>
       ) : income > 0 ? (
-        <label className="flex items-start gap-2.5 rounded-xl border-2 border-border bg-surface-2/60 px-3 py-2.5 text-xs font-medium text-fg">
-          <input
-            type="checkbox"
-            name="use_template"
-            checked={useTemplate}
-            onChange={(e) => setUseTemplate(e.target.checked)}
-            className="mt-0.5 size-4 shrink-0 accent-[var(--fg)]"
-          />
-          <span>
-            <span className="block font-bold">Isi otomatis dengan template 50/30/20</span>
-            <span className="mt-0.5 block text-muted">
-              Buat batas budget tiap kategori pengeluaran aktif sesuai kelompoknya, plus budget total
-              = pemasukan − tabungan.
-            </span>
-          </span>
-        </label>
+        <Checkbox
+          id="onb-use-template"
+          className="rounded-xl border-2 border-border bg-surface-2/60 px-3 py-2.5"
+          name="use_template"
+          checked={useTemplate}
+          onChange={(e) => setUseTemplate(e.target.checked)}
+          label="Isi otomatis dengan template 50/30/20"
+          labelClassName="font-bold text-fg"
+          description="Buat batas budget tiap kategori pengeluaran aktif sesuai kelompoknya, plus budget total = pemasukan − tabungan."
+        />
       ) : (
         <p className="rounded-xl border-2 border-dashed border-border bg-surface-2/60 px-3 py-2.5 text-xs font-medium text-muted">
           Kosongkan pemasukan untuk mengisi budget total manual saja. Template 50/30/20 membutuhkan
@@ -266,10 +261,11 @@ function StepBudget({
         </p>
       )}
 
-      <label className="flex items-start gap-2.5 text-xs font-medium text-muted">
-        <input type="checkbox" name="rollover" className="mt-0.5 size-4 shrink-0 accent-[var(--fg)]" />
-        <span>Bawa sisa budget ke periode berikutnya (kalau ada sisa).</span>
-      </label>
+      <Checkbox
+        id="onb-rollover"
+        name="rollover"
+        label="Bawa sisa budget ke periode berikutnya (kalau ada sisa)."
+      />
 
       {state?.message && !state.ok ? (
         <p

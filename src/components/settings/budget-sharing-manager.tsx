@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, Input } from "@/components/ui/field";
+import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs";
 import { cn } from "@/lib/cn";
 import { formatDateID } from "@/lib/finance/range";
 import {
@@ -41,6 +42,17 @@ import type {
   SharedOwnerRow,
 } from "@/lib/data/budget-sharing";
 import type { BudgetRole } from "@/types/db";
+
+const ROLE_OPTIONS: readonly SlidingTabOption<BudgetRole>[] = [
+  { value: "viewer", label: roleLabel("viewer") },
+  { value: "editor", label: roleLabel("editor") },
+];
+
+const ROLE_HINT: Record<BudgetRole, string> = {
+  viewer: "Anggota hanya bisa melihat progres budget-mu.",
+  editor:
+    "Anggota boleh mengubah batas budget milikmu (total & per kategori), tanpa akses transaksi, dompet, atau kategori.",
+};
 
 function ShareMessage({ state }: { state: ShareState }) {
   if (!state?.message) return null;
@@ -185,38 +197,14 @@ function InviteSection({
       {editorAvailable ? (
         <div className="mt-3 rounded-xl border-2 border-border bg-surface-2 p-3">
           <p className="text-xs font-semibold text-fg">Role untuk anggota baru</p>
-          <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Role untuk anggota baru">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={role === "viewer"}
-              onClick={() => setRole("viewer")}
-              className={cn(
-                "min-h-11 rounded-xl border-2 px-3 py-2 text-left text-xs font-semibold transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-fg",
-                role === "viewer"
-                  ? "border-ink bg-accent text-ink shadow-nb-xs"
-                  : "border-border bg-surface text-fg hover:bg-surface-2",
-              )}
-            >
-              Hanya lihat
-              <span className="mt-0.5 block text-[11px] font-medium opacity-80">Lihat progres budget saja.</span>
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={role === "editor"}
-              onClick={() => setRole("editor")}
-              className={cn(
-                "min-h-11 rounded-xl border-2 px-3 py-2 text-left text-xs font-semibold transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-fg",
-                role === "editor"
-                  ? "border-ink bg-accent text-ink shadow-nb-xs"
-                  : "border-border bg-surface text-fg hover:bg-surface-2",
-              )}
-            >
-              Bisa mengubah
-              <span className="mt-0.5 block text-[11px] font-medium opacity-80">Ubah batas budget milikmu.</span>
-            </button>
-          </div>
+          <SlidingTabs
+            className="mt-2"
+            label="Role untuk anggota baru"
+            options={ROLE_OPTIONS}
+            value={role}
+            onChange={setRole}
+          />
+          <p className="mt-2 text-[11px] font-medium text-muted">{ROLE_HINT[role]}</p>
         </div>
       ) : null}
 
@@ -325,50 +313,47 @@ function MemberSection({
 
       {members.length > 0 ? (
         <ul className="mt-3 divide-y-2 divide-border rounded-xl border-2 border-border bg-surface-2">
-          {members.map((member) => (
-            <li key={member.member_id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
-              <span
-                className="grid size-9 shrink-0 place-items-center rounded-lg border-2 border-ink bg-block-blue text-xs font-bold text-ink"
-                aria-hidden
-              >
-                {(ownerDisplayName(member.full_name) || "A").slice(0, 1).toUpperCase()}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-fg">
-                  {ownerDisplayName(member.full_name)}
-                </p>
-                <p className="truncate text-[11px] font-medium text-muted">
-                  {roleLabel(member.role)} · sejak {formatDateID(member.created_at.slice(0, 10))}
-                </p>
-              </div>
-              {editorAvailable ? (
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <label htmlFor={`member-role-${member.member_id}`} className="sr-only">
-                    Role {ownerDisplayName(member.full_name)}
-                  </label>
-                  <select
-                    id={`member-role-${member.member_id}`}
-                    value={member.role}
-                    disabled={pending && rolePending === member.member_id}
-                    onChange={(e) => handleRoleChange(member, e.target.value as BudgetRole)}
-                    className="min-h-10 rounded-xl border-2 border-border bg-surface px-2.5 text-xs font-semibold text-fg shadow-nb-xs focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-fg"
+          {members.map((member) => {
+            const name = ownerDisplayName(member.full_name);
+            const savingRole = pending && rolePending === member.member_id;
+            return (
+              <li key={member.member_id} className="flex flex-col gap-2.5 px-3 py-2.5">
+                <div className="flex items-center gap-3">
+                  <span
+                    className="grid size-9 shrink-0 place-items-center rounded-lg border-2 border-ink bg-block-blue text-xs font-bold text-ink"
+                    aria-hidden
                   >
-                    <option value="viewer">{roleLabel("viewer")}</option>
-                    <option value="editor">{roleLabel("editor")}</option>
-                  </select>
+                    {(name || "A").slice(0, 1).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-fg">{name}</p>
+                    <p className="truncate text-[11px] font-medium text-muted">
+                      {editorAvailable ? "" : `${roleLabel(member.role)} · `}sejak{" "}
+                      {formatDateID(member.created_at.slice(0, 10))}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setTarget(member)}
+                    leading={<UserMinus aria-hidden className="size-3.5" />}
+                    className="min-h-10 shrink-0 px-2.5 text-xs text-block-danger hover:bg-block-red hover:text-block-danger"
+                  >
+                    Cabut
+                  </Button>
                 </div>
-              ) : null}
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setTarget(member)}
-                leading={<UserMinus aria-hidden className="size-3.5" />}
-                className="min-h-10 shrink-0 px-2.5 text-xs text-block-danger hover:bg-block-red hover:text-block-danger"
-              >
-                Cabut
-              </Button>
-            </li>
-          ))}
+                {editorAvailable ? (
+                  <SlidingTabs
+                    label={`Role ${name}`}
+                    options={ROLE_OPTIONS}
+                    value={member.role}
+                    disabled={savingRole}
+                    onChange={(nextRole) => handleRoleChange(member, nextRole)}
+                  />
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="mt-3 rounded-xl border-2 border-dashed border-border bg-surface-2 px-3 py-3 text-xs font-medium text-muted">

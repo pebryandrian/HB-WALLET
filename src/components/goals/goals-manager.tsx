@@ -7,9 +7,10 @@ import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
 import { DatePicker } from "@/components/ui/date-picker";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Disclosure } from "@/components/ui/disclosure";
+import { Field, Input } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
-import { OptionPicker } from "@/components/ui/option-picker";
+import { OptionPicker, type OptionPickerItem } from "@/components/ui/option-picker";
 import { enterDelay } from "@/components/motion/reveal";
 import { ProgressBar } from "@/components/ui/progress";
 import { cn } from "@/lib/cn";
@@ -302,6 +303,21 @@ function DepositForm({
     : [];
   const [sourceWalletId, setSourceWalletId] = useState(sourceWallets[0]?.id ?? "");
 
+  const sourceOptions: OptionPickerItem[] = [
+    {
+      value: "",
+      label: "Tanpa catat transfer",
+      subtitle: "Hanya menambah progres tujuan",
+      icon: <WalletIcon aria-hidden className="size-4" />,
+    },
+    ...sourceWallets.map((w) => ({
+      value: w.id,
+      label: w.name,
+      subtitle: "Dompet sumber",
+      icon: <WalletIcon aria-hidden className="size-4" />,
+    })),
+  ];
+
   function run(add: boolean) {
     startTransition(async () => {
       try {
@@ -338,18 +354,17 @@ function DepositForm({
             htmlFor={`goal-deposit-source-${goal.id}`}
             hint={`Setoran dicatat sebagai transfer ke ${goalWallet.name}. Pilih "Tanpa catat transfer" bila hanya ingin menambah progres.`}
           >
-            <Select
+            <OptionPicker
               id={`goal-deposit-source-${goal.id}`}
+              name="source_wallet_id"
               value={sourceWalletId}
-              onChange={(event) => setSourceWalletId(event.target.value)}
-            >
-              <option value="">Tanpa catat transfer</option>
-              {sourceWallets.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </Select>
+              onChange={setSourceWalletId}
+              options={sourceOptions}
+              placeholder="Tanpa catat transfer"
+              sheetTitle="Ambil dari dompet"
+              sheetSubtitle={`Setoran dicatat sebagai transfer ke ${goalWallet.name}.`}
+              emptyText="Belum ada dompet aktif lain."
+            />
           </Field>
         </div>
       ) : goalWallet ? (
@@ -718,10 +733,7 @@ export function GoalsManager({
       )}
 
       {archived.length > 0 ? (
-        <details className="rounded-card border-2 border-border bg-surface px-4 py-3 shadow-nb">
-          <summary className="cursor-pointer text-sm font-semibold text-muted">
-            Tujuan diarsipkan ({archived.length})
-          </summary>
+        <Disclosure summary={`Tujuan diarsipkan (${archived.length})`}>
           <ul className="mt-4 space-y-4">
             {archived.map((goal) => (
               <GoalCard
@@ -733,7 +745,7 @@ export function GoalsManager({
               />
             ))}
           </ul>
-        </details>
+        </Disclosure>
       ) : null}
     </div>
   );

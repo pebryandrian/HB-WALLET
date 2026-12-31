@@ -12,6 +12,7 @@ import { BackupRestore } from "@/components/settings/backup-restore";
 import { clearSessionLocalData } from "@/components/offline/clear-session-local-data";
 import { DangerZone } from "@/components/settings/danger-zone";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, Input } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
@@ -176,82 +177,51 @@ export function SettingsView({ profile }: { profile: SettingsProfile }) {
           <Bell aria-hidden className="size-3.5" /> Notifikasi
         </p>
         <div className="mt-3 divide-y-2 divide-border">
-          <label className="flex min-h-12 items-center justify-between gap-3 py-2.5">
-            <span>
-              <span className="block text-sm font-semibold text-fg">Pengingat budget</span>
-              <span className="mt-0.5 block text-xs text-muted">
-                Peringatan (in-app & push) saat pemakaian mencapai 80% dan 100%.
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              checked={prefs.budget}
-              disabled={savingPrefs}
-              onChange={() => togglePref("budget")}
-              className="size-5 accent-[var(--fg)]"
-            />
-          </label>
-          <label className="flex min-h-12 items-center justify-between gap-3 py-2.5">
-            <span>
-              <span className="block text-sm font-semibold text-fg">Pengingat catat harian</span>
-              <span className="mt-0.5 block text-xs text-muted">
-                Diingatkan sekali sehari (pagi) bila belum ada transaksi hari itu.
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              checked={prefs.daily}
-              disabled={savingPrefs}
-              onChange={() => togglePref("daily")}
-              className="size-5 accent-[var(--fg)]"
-            />
-          </label>
-          <label className="flex min-h-12 items-center justify-between gap-3 py-2.5">
-            <span>
-              <span className="block text-sm font-semibold text-fg">Pengingat tagihan rutin</span>
-              <span className="mt-0.5 block text-xs text-muted">
-                Peringatan saat aturan berulang mendekati jatuh tempo.
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              checked={prefs.recurring}
-              disabled={savingPrefs}
-              onChange={() => togglePref("recurring")}
-              className="size-5 accent-[var(--fg)]"
-            />
-          </label>
-          <label className="flex min-h-12 items-center justify-between gap-3 py-2.5">
-            <span>
-              <span className="block text-sm font-semibold text-fg">Pengingat jatuh tempo utang</span>
-              <span className="mt-0.5 block text-xs text-muted">
-                Peringatan saat utang/piutang mendekati atau melewati jatuh tempo (H-3).
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              checked={prefs.debt}
-              disabled={savingPrefs}
-              onChange={() => togglePref("debt")}
-              className="size-5 accent-[var(--fg)]"
-            />
-          </label>
-          <label className="flex min-h-12 items-center justify-between gap-3 py-2.5">
-            <span>
-              <span className="block text-sm font-semibold text-fg">Sembunyikan nominal di notifikasi</span>
-              <span className="mt-0.5 block text-xs text-muted">
-                Isi notifikasi (in-app &amp; push) tidak menampilkan angka rupiah, aman terlihat di
-                layar kunci.
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              checked={prefs.hideAmounts}
-              disabled={savingPrefs}
-              onChange={() => togglePref("hideAmounts")}
-              className="size-5 accent-[var(--fg)]"
-            />
-          </label>
+          <Checkbox
+            variant="switch"
+            id="pref-budget"
+            checked={prefs.budget}
+            disabled={savingPrefs}
+            onChange={() => togglePref("budget")}
+            label="Pengingat budget"
+            description="Peringatan (in-app & push) saat pemakaian mencapai 80% dan 100%."
+          />
+          <Checkbox
+            variant="switch"
+            id="pref-daily"
+            checked={prefs.daily}
+            disabled={savingPrefs}
+            onChange={() => togglePref("daily")}
+            label="Pengingat catat harian"
+            description="Diingatkan sekali sehari (pagi) bila belum ada transaksi hari itu."
+          />
+          <Checkbox
+            variant="switch"
+            id="pref-recurring"
+            checked={prefs.recurring}
+            disabled={savingPrefs}
+            onChange={() => togglePref("recurring")}
+            label="Pengingat tagihan rutin"
+            description="Peringatan saat aturan berulang mendekati jatuh tempo."
+          />
+          <Checkbox
+            variant="switch"
+            id="pref-debt"
+            checked={prefs.debt}
+            disabled={savingPrefs}
+            onChange={() => togglePref("debt")}
+            label="Pengingat jatuh tempo utang"
+            description="Peringatan saat utang/piutang mendekati atau melewati jatuh tempo (H-3)."
+          />
+          <Checkbox
+            variant="switch"
+            id="pref-hide-amounts"
+            checked={prefs.hideAmounts}
+            disabled={savingPrefs}
+            onChange={() => togglePref("hideAmounts")}
+            label="Sembunyikan nominal di notifikasi"
+            description="Isi notifikasi (in-app & push) tidak menampilkan angka rupiah, aman terlihat di layar kunci."
+          />
         </div>
         <PushSettings accountPrefs={prefs} />
         {prefMessage ? (

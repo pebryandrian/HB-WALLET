@@ -7,6 +7,7 @@ import { Eye, Pencil, Settings2, Share2, Trash2 } from "lucide-react";
 import { BudgetStatusText } from "@/components/budget/budget-status-text";
 import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { MoneyInput } from "@/components/ui/money-input";
 import { ProgressBar } from "@/components/ui/progress";
 import { cn } from "@/lib/cn";
@@ -106,15 +107,13 @@ function EditBudgetForm({
           onChange={setAmount}
         />
       </div>
-      <label className="mt-3 flex items-start gap-2.5 text-xs font-medium text-muted">
-        <input
-          type="checkbox"
-          checked={rollover}
-          onChange={(e) => setRollover(e.target.checked)}
-          className="mt-0.5 size-4 shrink-0 accent-[var(--fg)]"
-        />
-        <span>Bawa sisa budget ke periode berikutnya.</span>
-      </label>
+      <Checkbox
+        id={`${formId}-rollover`}
+        className="mt-3"
+        checked={rollover}
+        onChange={(e) => setRollover(e.target.checked)}
+        label="Bawa sisa budget ke periode berikutnya."
+      />
       {state?.fields?.amount ? (
         <p className="mt-2 text-xs font-medium text-danger" role="alert">
           {state.fields.amount}

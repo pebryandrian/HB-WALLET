@@ -14,12 +14,13 @@ export type DebtRow = {
   created_at: string;
 };
 
-export type DebtWalletOption = { id: string; name: string; archived: boolean };
+export type DebtWalletOption = { id: string; name: string; type?: string | null; archived: boolean };
 
 export type DebtCategoryOption = {
   id: string;
   name: string;
   type: "expense" | "income";
+  icon?: string | null;
   archived: boolean;
 };
 
@@ -67,12 +68,12 @@ export async function getDebtsPageData(supabase: SB, userId: string): Promise<De
       getDebts(supabase, userId),
       supabase
         .from("wallets")
-        .select("id, name, archived")
+        .select("id, name, type, archived")
         .eq("user_id", userId)
         .order("created_at"),
       supabase
         .from("categories")
-        .select("id, name, type, archived")
+        .select("id, name, type, icon, archived")
         .eq("user_id", userId)
         .order("sort_order"),
     ]);

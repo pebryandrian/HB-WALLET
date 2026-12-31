@@ -6,7 +6,8 @@ import { CheckCircle2, FileSpreadsheet, TriangleAlert, Upload, X } from "lucide-
 
 import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
-import { Field, Select, Textarea } from "@/components/ui/field";
+import { Field, Textarea } from "@/components/ui/field";
+import { OptionPicker, type OptionPickerItem } from "@/components/ui/option-picker";
 import { cn } from "@/lib/cn";
 import { formatDateID } from "@/lib/finance/range";
 import {
@@ -58,6 +59,19 @@ function MappingForm({
   error: string | null;
 }) {
   const missing = missingRequiredFields(mapping);
+  const headerOptions: OptionPickerItem[] = [
+    {
+      value: "",
+      label: "— Tidak dipetakan —",
+      subtitle: "Lewati kolom ini",
+      icon: <X aria-hidden className="size-4" />,
+    },
+    ...headers.map((h) => ({
+      value: h,
+      label: h,
+      icon: <FileSpreadsheet aria-hidden className="size-4" />,
+    })),
+  ];
   return (
     <div className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">
       <p className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-muted uppercase">
@@ -76,23 +90,22 @@ function MappingForm({
               label={`${IMPORT_FIELD_LABEL[field]}${ahead ? " *" : ""}`}
               htmlFor={`map-${field}`}
             >
-              <Select
+              <OptionPicker
                 id={`map-${field}`}
+                name={`map_${field}`}
                 value={mapping[field] ?? ""}
-                onChange={(e) => {
+                onChange={(nextValue) => {
                   const next: ImportMapping = { ...mapping };
-                  if (e.target.value) next[field] = e.target.value;
+                  if (nextValue) next[field] = nextValue;
                   else delete next[field];
                   onChange(next);
                 }}
-              >
-                <option value="">— Tidak dipetakan —</option>
-                {headers.map((h) => (
-                  <option key={h} value={h}>
-                    {h}
-                  </option>
-                ))}
-              </Select>
+                options={headerOptions}
+                placeholder="— Tidak dipetakan —"
+                sheetTitle={`Pilih kolom untuk ${IMPORT_FIELD_LABEL[field]}`}
+                sheetSubtitle="Kolom dari file CSV yang kamu unggah."
+                emptyText="File CSV tidak punya kolom."
+              />
             </Field>
           );
         })}

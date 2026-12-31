@@ -10,19 +10,24 @@ import {
   Plus,
   Scale,
   Trash2,
+  Wallet as WalletIcon,
 } from "lucide-react";
 
 import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
 import { DatePicker } from "@/components/ui/date-picker";
-import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { Disclosure } from "@/components/ui/disclosure";
+import { Field, Input, Textarea } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
+import { OptionPicker, type OptionPickerItem } from "@/components/ui/option-picker";
 import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs";
 import { enterDelay } from "@/components/motion/reveal";
 import { cn } from "@/lib/cn";
 import { formatDateID } from "@/lib/finance/range";
 import { debtDueLabel, debtStatus, summarizeDebts } from "@/lib/finance/debts";
+import { renderIcon } from "@/lib/icons";
+import { walletTypeIcon, walletTypeLabel } from "@/lib/wallets/types";
 import {
   createDebt,
   deleteDebt,
@@ -195,6 +200,26 @@ function SettleForm({
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
+  const walletOptions: OptionPickerItem[] = [
+    {
+      value: "",
+      label: "Tanpa catat transaksi",
+      subtitle: "Hanya tandai lunas",
+      icon: <WalletIcon aria-hidden className="size-4" />,
+    },
+    ...activeWallets.map((w) => ({
+      value: w.id,
+      label: w.name,
+      subtitle: walletTypeLabel(w.type),
+      icon: renderIcon(walletTypeIcon(w.type), "size-4"),
+    })),
+  ];
+  const categoryOptionsForPicker: OptionPickerItem[] = categoryOptions.map((c) => ({
+    value: c.id,
+    label: c.name,
+    icon: renderIcon(c.icon ?? "tag", "size-4"),
+  }));
+
   function submit() {
     startTransition(async () => {
       try {
@@ -225,18 +250,16 @@ function SettleForm({
       {activeWallets.length > 0 ? (
         <div className="mt-3 flex flex-col gap-3">
           <Field label={isDebt ? "Bayar dari dompet" : "Terima di dompet"} htmlFor={`settle-wallet-${debt.id}`}>
-            <Select
+            <OptionPicker
               id={`settle-wallet-${debt.id}`}
+              name="settle_wallet_id"
               value={walletId}
-              onChange={(event) => setWalletId(event.target.value)}
-            >
-              <option value="">Tanpa catat transaksi</option>
-              {activeWallets.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </Select>
+              onChange={setWalletId}
+              options={walletOptions}
+              placeholder="Tanpa catat transaksi"
+              sheetTitle={isDebt ? "Bayar dari dompet" : "Terima di dompet"}
+              sheetSubtitle="Pilih dompet untuk mencatat transaksi pelunasan."
+            />
           </Field>
 
           {walletId ? (
@@ -249,18 +272,16 @@ function SettleForm({
                   : undefined
               }
             >
-              <Select
+              <OptionPicker
                 id={`settle-category-${debt.id}`}
+                name="settle_category_id"
                 value={categoryId}
-                onChange={(event) => setCategoryId(event.target.value)}
-              >
-                <option value="">Pilih kategori</option>
-                {categoryOptions.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
+                onChange={setCategoryId}
+                options={categoryOptionsForPicker}
+                placeholder="Pilih kategori"
+                sheetTitle={isDebt ? "Pilih kategori pengeluaran" : "Pilih kategori pemasukan"}
+                emptyText="Belum ada kategori aktif untuk jenis ini."
+              />
             </Field>
           ) : null}
         </div>
@@ -534,16 +555,13 @@ export function DebtsManager({
       ) : null}
 
       {settled.length > 0 ? (
-        <details className="rounded-card border-2 border-border bg-surface px-4 py-3 shadow-nb">
-          <summary className="cursor-pointer text-sm font-semibold text-muted">
-            Sudah lunas ({settled.length})
-          </summary>
+        <Disclosure summary={`Sudah lunas (${settled.length})`}>
           <ul className="mt-4 space-y-4">
             {settled.map((d) => (
               <DebtCard key={d.id} debt={d} todayISO={todayISO} wallets={wallets} categories={categories} />
             ))}
           </ul>
-        </details>
+        </Disclosure>
       ) : null}
     </div>
   );

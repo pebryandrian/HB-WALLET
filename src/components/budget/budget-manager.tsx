@@ -10,8 +10,10 @@ import { Button } from "@/components/ui/button";
 import { BucketOverviewCard } from "@/components/budget/bucket-overview";
 import { BucketTemplatePreview } from "@/components/budget/bucket-template-preview";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
-import { Field, Select } from "@/components/ui/field";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
+import { CategoryPicker } from "@/components/transaction/category-picker";
 import { ProgressBar } from "@/components/ui/progress";
 import { cn } from "@/lib/cn";
 import { buildBucketBudgetTemplate, buildBucketTotalBudget } from "@/lib/finance/budget-template";
@@ -152,15 +154,12 @@ function TotalBudgetForm({
               autoFocus={!total}
             />
           </Field>
-          <label className="flex items-start gap-2.5 text-xs font-medium text-muted">
-            <input
-              type="checkbox"
-              name="rollover"
-              defaultChecked={total?.rollover ?? false}
-              className="mt-0.5 size-4 shrink-0 accent-[var(--fg)]"
-            />
-            <span>Bawa sisa budget ke periode berikutnya (kalau ada sisa).</span>
-          </label>
+          <Checkbox
+            id="budget-total-rollover"
+            name="rollover"
+            defaultChecked={total?.rollover ?? false}
+            label="Bawa sisa budget ke periode berikutnya (kalau ada sisa)."
+          />
           <StateMessage state={state} />
           <Button type="submit" size="lg" fullWidth loading={pending}>
             {total ? "Simpan perubahan" : "Simpan budget"}
@@ -287,15 +286,12 @@ function CategoryBudgetCard({
                   defaultValue={item.amount}
                 />
               </Field>
-              <label className="flex items-start gap-2.5 text-xs font-medium text-muted">
-                <input
-                  type="checkbox"
-                  name="rollover"
-                  defaultChecked={item.rollover}
-                  className="mt-0.5 size-4 shrink-0 accent-[var(--fg)]"
-                />
-                <span>Bawa sisa budget ke periode berikutnya.</span>
-              </label>
+              <Checkbox
+                id={`cat-budget-rollover-${item.id}`}
+                name="rollover"
+                defaultChecked={item.rollover}
+                label="Bawa sisa budget ke periode berikutnya."
+              />
               <StateMessage state={state} />
               <Button type="submit" fullWidth loading={saving}>
                 Simpan perubahan
@@ -317,6 +313,7 @@ function AddCategoryBudget({
   existingCategoryIds: string[];
 }) {
   const [state, action, pending] = useActionState(saveCategoryBudget, undefined);
+  const [categoryId, setCategoryId] = useState("");
   const options = categories.filter(
     (c) => c.type === "expense" && !c.archived && !existingCategoryIds.includes(c.id),
   );
@@ -336,22 +333,23 @@ function AddCategoryBudget({
       <form action={action} className="flex flex-col gap-4 rounded-card border-2 border-border bg-surface p-5 shadow-nb">
         <input type="hidden" name="month" value={monthISO} />
         <Field label="Kategori" htmlFor="new-budget-category" error={state?.fields?.category_id}>
-          <Select id="new-budget-category" name="category_id" defaultValue="" required>
-            <option value="">Pilih kategori pengeluaran</option>
-            {options.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
+          <CategoryPicker
+            id="new-budget-category"
+            categories={options.map((c) => ({ id: c.id, name: c.name, icon: c.icon }))}
+            value={categoryId}
+            onChange={setCategoryId}
+            placeholder="Pilih kategori pengeluaran"
+            typeLabel="Budget pengeluaran"
+          />
         </Field>
         <Field label="Batas bulanan" htmlFor="new-budget-amount" error={state?.fields?.amount}>
           <MoneyInput id="new-budget-amount" name="amount" defaultValue={0} placeholder="500.000" />
         </Field>
-        <label className="flex items-start gap-2.5 text-xs font-medium text-muted">
-          <input type="checkbox" name="rollover" className="mt-0.5 size-4 shrink-0 accent-[var(--fg)]" />
-          <span>Bawa sisa budget ke periode berikutnya.</span>
-        </label>
+        <Checkbox
+          id="new-budget-rollover"
+          name="rollover"
+          label="Bawa sisa budget ke periode berikutnya."
+        />
         <StateMessage state={state} />
         <Button type="submit" size="lg" fullWidth loading={pending} leading={<Plus aria-hidden className="size-4" />}>
           Simpan budget kategori

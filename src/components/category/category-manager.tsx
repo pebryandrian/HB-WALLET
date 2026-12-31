@@ -6,6 +6,7 @@ import { Archive, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion/reveal";
 import { Button } from "@/components/ui/button";
 import { Collapsible, ToggleTrigger } from "@/components/ui/collapsible";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Field, Input } from "@/components/ui/field";
 import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs";
 import {
@@ -346,16 +347,13 @@ export function CategoryManager({ categories }: { categories: CategoryRow[] }) {
 
       {archived.length > 0 ? (
         <Reveal>
-          <details className="rounded-card border-2 border-border bg-surface px-4 py-3 shadow-nb">
-            <summary className="cursor-pointer text-sm font-semibold text-muted">
-              Kategori diarsipkan ({archived.length})
-            </summary>
+          <Disclosure summary={`Kategori diarsipkan (${archived.length})`}>
             <ul className="mt-4 space-y-3">
               {archived.map((c, index) => (
                 <CategoryCard key={c.id} category={c} index={index} />
               ))}
             </ul>
-          </details>
+          </Disclosure>
         </Reveal>
       ) : null}
     </div>
