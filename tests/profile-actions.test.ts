@@ -160,7 +160,7 @@ describe("saveNotificationPrefs", () => {
     expect(fake.tables.profiles[0].meta).toEqual({
       themeChosen: true,
       timezone: "Asia/Jakarta",
-      notifPrefs: { budget: true, daily: true, recurring: true, debt: true },
+      notifPrefs: { budget: true, daily: true, recurring: true, debt: true, hideAmounts: true },
     });
   });
 
@@ -170,19 +170,23 @@ describe("saveNotificationPrefs", () => {
     });
     await saveNotificationPrefs({ budget: false });
     expect(fake.tables.profiles[0].meta).toEqual({
-      notifPrefs: { budget: false, daily: false, recurring: true, debt: true },
+      notifPrefs: { budget: false, daily: false, recurring: true, debt: true, hideAmounts: true },
     });
     await saveNotificationPrefs({ daily: true });
     expect(fake.tables.profiles[0].meta).toEqual({
-      notifPrefs: { budget: false, daily: true, recurring: true, debt: true },
+      notifPrefs: { budget: false, daily: true, recurring: true, debt: true, hideAmounts: true },
     });
     await saveNotificationPrefs({ recurring: false });
     expect(fake.tables.profiles[0].meta).toEqual({
-      notifPrefs: { budget: false, daily: true, recurring: false, debt: true },
+      notifPrefs: { budget: false, daily: true, recurring: false, debt: true, hideAmounts: true },
     });
     await saveNotificationPrefs({ debt: false });
     expect(fake.tables.profiles[0].meta).toEqual({
-      notifPrefs: { budget: false, daily: true, recurring: false, debt: false },
+      notifPrefs: { budget: false, daily: true, recurring: false, debt: false, hideAmounts: true },
+    });
+    await saveNotificationPrefs({ hideAmounts: false });
+    expect(fake.tables.profiles[0].meta).toEqual({
+      notifPrefs: { budget: false, daily: true, recurring: false, debt: false, hideAmounts: false },
     });
   });
 

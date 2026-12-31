@@ -16,6 +16,8 @@ export interface NotificationPrefs {
   recurring: boolean;
   /** Pengingat utang/piutang yang mendekati atau melewati jatuh tempo. */
   debt: boolean;
+  /** Sembunyikan nominal uang di isi notifikasi (in-app + push / layar kunci). */
+  hideAmounts: boolean;
 }
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
@@ -23,6 +25,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   daily: false,
   recurring: true,
   debt: true,
+  hideAmounts: true,
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -40,6 +43,10 @@ export function resolveNotificationPrefs(meta: unknown): NotificationPrefs {
     recurring:
       typeof prefs?.recurring === "boolean" ? prefs.recurring : DEFAULT_NOTIFICATION_PREFS.recurring,
     debt: typeof prefs?.debt === "boolean" ? prefs.debt : DEFAULT_NOTIFICATION_PREFS.debt,
+    hideAmounts:
+      typeof prefs?.hideAmounts === "boolean"
+        ? prefs.hideAmounts
+        : DEFAULT_NOTIFICATION_PREFS.hideAmounts,
   };
 }
 
@@ -55,6 +62,7 @@ export function mergeNotificationPrefsMeta(
       daily: prefs.daily,
       recurring: prefs.recurring,
       debt: prefs.debt,
+      hideAmounts: prefs.hideAmounts,
     },
   };
 }

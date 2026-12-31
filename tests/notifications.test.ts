@@ -197,39 +197,49 @@ describe("buildDailyReminderNotifications", () => {
 });
 
 describe("notification preferences", () => {
-  it("defaults to budget, recurring, and debt on and daily off for legacy profiles", () => {
+  it("defaults to budget, recurring, debt, and hiding amounts on and daily off for legacy profiles", () => {
     expect(resolveNotificationPrefs(null)).toEqual(DEFAULT_NOTIFICATION_PREFS);
-    expect(resolveNotificationPrefs({})).toEqual({ budget: true, daily: false, recurring: true, debt: true });
+    expect(resolveNotificationPrefs({})).toEqual({
+      budget: true,
+      daily: false,
+      recurring: true,
+      debt: true,
+      hideAmounts: true,
+    });
     expect(resolveNotificationPrefs({ themeChosen: true })).toEqual({
       budget: true,
       daily: false,
       recurring: true,
       debt: true,
+      hideAmounts: true,
     });
     expect(resolveNotificationPrefs("rusak")).toEqual({
       budget: true,
       daily: false,
       recurring: true,
       debt: true,
+      hideAmounts: true,
     });
   });
 
   it("reads stored booleans and ignores non-boolean values", () => {
     expect(
       resolveNotificationPrefs({
-        notifPrefs: { budget: false, daily: true, recurring: false, debt: false },
+        notifPrefs: { budget: false, daily: true, recurring: false, debt: false, hideAmounts: false },
       }),
     ).toEqual({
       budget: false,
       daily: true,
       recurring: false,
       debt: false,
+      hideAmounts: false,
     });
-    expect(resolveNotificationPrefs({ notifPrefs: { budget: "no", daily: 1, recurring: 0, debt: "ya" } })).toEqual({
+    expect(resolveNotificationPrefs({ notifPrefs: { budget: "no", daily: 1, recurring: 0, debt: "ya", hideAmounts: "no" } })).toEqual({
       budget: true,
       daily: false,
       recurring: true,
       debt: true,
+      hideAmounts: true,
     });
   });
 
@@ -237,11 +247,11 @@ describe("notification preferences", () => {
     expect(
       mergeNotificationPrefsMeta(
         { themeChosen: true },
-        { budget: false, daily: true, recurring: false, debt: false },
+        { budget: false, daily: true, recurring: false, debt: false, hideAmounts: false },
       ),
     ).toEqual({
       themeChosen: true,
-      notifPrefs: { budget: false, daily: true, recurring: false, debt: false },
+      notifPrefs: { budget: false, daily: true, recurring: false, debt: false, hideAmounts: false },
     });
   });
 });
@@ -270,14 +280,24 @@ describe("buildDebtDueReminders", () => {
     expect(items[0]).toMatchObject({
       kind: "debt_due",
       title: "Utang ke Budi jatuh tempo",
-      body: "Rp150.000 · jatuh tempo hari ini (31 Desember 2026).",
+      // Default `hideAmounts: true`: nominal tidak pernah masuk notifikasi.
+      body: "Jatuh tempo hari ini (31 Desember 2026).",
       payload: { href: "/utang", debt_id: "d-today", kind: "debt", due_date: "2026-12-31", days: 0 },
     });
     expect(items[1]).toMatchObject({
       title: "Piutang dari Ani jatuh tempo",
-      body: "Rp2.000.000 · jatuh tempo 2 hari lagi (2 Januari 2027).",
+      body: "Jatuh tempo 2 hari lagi (2 Januari 2027).",
       payload: { kind: "receivable", days: 2 },
     });
+  });
+
+  it("includes the nominal only when the account turns hideAmounts off", () => {
+    const items = buildDebtDueReminders(
+      [{ ...base, id: "d-today", due_date: today }],
+      today,
+      { hideAmounts: false },
+    );
+    expect(items[0].body).toBe("Rp150.000 · jatuh tempo hari ini (31 Desember 2026).");
   });
 
   it("reminds recently overdue debts up to 7 days and skips beyond that", () => {
@@ -292,7 +312,7 @@ describe("buildDebtDueReminders", () => {
     expect(items[0]).toMatchObject({
       key: "debt_due:late-3:2026-12-28",
       title: "Utang ke Budi terlambat",
-      body: "Rp150.000 · terlambat 3 hari (28 Desember 2026).",
+      body: "Terlambat 3 hari (28 Desember 2026).",
       payload: { days: -3 },
     });
   });

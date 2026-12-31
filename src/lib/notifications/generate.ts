@@ -276,7 +276,11 @@ export async function generateNotifications(
     ...(prefs.recurring
       ? buildRecurringReminderNotifications((ruleRows ?? []) as RecurringRuleLite[], todayISO)
       : []),
-    ...(prefs.debt ? buildDebtDueReminders((debtRows ?? []) as DebtReminderLite[], todayISO) : []),
+    ...(prefs.debt
+      ? buildDebtDueReminders((debtRows ?? []) as DebtReminderLite[], todayISO, {
+          hideAmounts: prefs.hideAmounts,
+        })
+      : []),
   ];
   if (candidates.length === 0) return { created: 0 };
 

@@ -92,7 +92,9 @@ export const DEBT_REMINDER_OVERDUE_DAYS = 7;
 export function buildDebtDueReminders(
   debts: DebtReminderLite[],
   todayISO: string,
+  options: { hideAmounts?: boolean } = {},
 ): NotificationCandidate[] {
+  const hideAmounts = options.hideAmounts ?? true;
   const today = parseISODate(todayISO);
   const out: NotificationCandidate[] = [];
   for (const debt of debts) {
@@ -107,11 +109,13 @@ export function buildDebtDueReminders(
         : days > 0
           ? `jatuh tempo ${days} hari lagi`
           : `terlambat ${Math.abs(days)} hari`;
+    const timingText = `${timing.charAt(0).toUpperCase()}${timing.slice(1)} (${formatDateID(debt.due_date)}).`;
+    const body = hideAmounts ? timingText : `${formatRupiah(debt.amount)} · ${timing} (${formatDateID(debt.due_date)}).`;
     out.push({
       kind: "debt_due",
       key: `debt_due:${debt.id}:${debt.due_date}`,
       title: `${subject} ${days < 0 ? "terlambat" : "jatuh tempo"}`,
-      body: `${formatRupiah(debt.amount)} · ${timing} (${formatDateID(debt.due_date)}).`,
+      body,
       payload: {
         href: "/utang",
         debt_id: debt.id,

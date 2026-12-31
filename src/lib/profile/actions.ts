@@ -96,7 +96,7 @@ export type NotificationPrefsState = { ok?: boolean; message?: string } | undefi
  * Kunci `meta` lain (mis. `themeChosen`) dipertahankan.
  */
 export async function saveNotificationPrefs(
-  input: { budget?: boolean; daily?: boolean; recurring?: boolean; debt?: boolean },
+  input: { budget?: boolean; daily?: boolean; recurring?: boolean; debt?: boolean; hideAmounts?: boolean },
 ): Promise<NotificationPrefsState> {
   const { supabase, user } = await getCurrentUser();
   if (!user) return { ok: false, message: "Sesi habis. Muat ulang halaman lalu coba lagi." };
@@ -114,6 +114,8 @@ export async function saveNotificationPrefs(
     daily: typeof input.daily === "boolean" ? input.daily : existing.daily,
     recurring: typeof input.recurring === "boolean" ? input.recurring : existing.recurring,
     debt: typeof input.debt === "boolean" ? input.debt : existing.debt,
+    hideAmounts:
+      typeof input.hideAmounts === "boolean" ? input.hideAmounts : existing.hideAmounts,
   };
 
   const { error } = await supabase
