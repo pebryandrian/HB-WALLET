@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { TransactionDetail } from "@/components/transaction/transaction-detail";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getTransactionById } from "@/lib/data/transactions";
+import { createReceiptSignedUrl } from "@/lib/imports/receipt-storage";
 
 export const metadata = { title: "Detail transaksi" };
 
@@ -23,7 +24,12 @@ async function DetailContent({ params }: { params: Promise<{ id: string }> }) {
   const transaction = await getTransactionById(supabase, user.id, id);
   if (!transaction) notFound();
 
-  return <TransactionDetail transaction={transaction} userId={user.id} />;
+  // Bucket foto struk privat: tampilkan lewat signed URL berumur pendek.
+  const receiptUrl = transaction.receiptPath
+    ? await createReceiptSignedUrl(supabase, user.id, transaction.receiptPath)
+    : null;
+
+  return <TransactionDetail transaction={transaction} userId={user.id} receiptUrl={receiptUrl} />;
 }
 
 function DetailSkeleton() {

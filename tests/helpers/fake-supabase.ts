@@ -6,6 +6,8 @@ export interface FakeDbOptions {
   errors?: Array<{ table: string; op: "insert" | "update" | "delete"; code: string; message?: string }>;
   /** Simulate a database before migration 0006 (no transactions.description column). */
   missingDescriptionColumn?: boolean;
+  /** Simulate a database before migration 0017 (no transactions.receipt_path column). */
+  missingReceiptPathColumn?: boolean;
   /** Simulate a database before migration 0014 (no categories.bucket column). */
   missingBucketColumn?: boolean;
   /** Simulate a database before migration 0015 (no assets table). */
@@ -23,6 +25,11 @@ export interface FakeDbOptions {
 const MISSING_DESCRIPTION_ERROR = {
   code: "42703",
   message: 'column transactions.description does not exist',
+};
+
+const MISSING_RECEIPT_PATH_ERROR = {
+  code: "42703",
+  message: 'column transactions.receipt_path does not exist',
 };
 
 const MISSING_BUCKET_ERROR = {
@@ -54,9 +61,14 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}, options:
   }
   const errors = [...(options.errors ?? [])];
   const missingDescriptionColumn = Boolean(options.missingDescriptionColumn);
+  const missingReceiptPathColumn = Boolean(options.missingReceiptPathColumn);
   const missingBucketColumn = Boolean(options.missingBucketColumn);
   const missingAssetsTable = Boolean(options.missingAssetsTable);
   const rpcHandlers = options.rpc ?? {};
+  const storageObjects = new Map<
+    string,
+    { bucket: string; path: string; contentType: string | null; body: unknown }
+  >();
   let idCounter = 0;
 
   function table(name: string) {
@@ -94,6 +106,21 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}, options:
         error: { code: "42P01", message: 'relation "public.assets" does not exist' },
         count: null,
       };
+    }
+
+    if (
+      missingReceiptPathColumn &&
+      name === "transactions" &&
+      ((state.op === "select" &&
+        state.selectCols
+          ?.split(",")
+          .map((c) => c.trim())
+          .includes("receipt_path")) ||
+        ((state.op === "insert" || state.op === "update") &&
+          state.payload !== null &&
+          "receipt_path" in state.payload))
+    ) {
+      return { data: null, error: MISSING_RECEIPT_PATH_ERROR, count: null };
     }
 
     if (
@@ -271,9 +298,49 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}, options:
         : { data: null, error: { code: "PGRST202", message: `Could not find the function public.${name} in the schema cache` } };
       return Promise.resolve({ data: result.data ?? null, error: result.error ?? null });
     },
+    storage: {
+      from(bucket: string) {
+        return {
+          async upload(
+            path: string,
+            fileBody: unknown,
+            uploadOptions?: { contentType?: string; upsert?: boolean },
+          ) {
+            const key = `${bucket}/${path}`;
+            if (!uploadOptions?.upsert && storageObjects.has(key)) {
+              return { data: null, error: { message: "The resource already exists" } };
+            }
+            storageObjects.set(key, {
+              bucket,
+              path,
+              contentType: uploadOptions?.contentType ?? null,
+              body: fileBody,
+            });
+            return { data: { path, id: key, fullPath: key }, error: null };
+          },
+          async remove(paths: string[]) {
+            for (const path of paths) storageObjects.delete(`${bucket}/${path}`);
+            return {
+              data: paths.map((path) => ({ name: path, id: `${bucket}/${path}` })),
+              error: null,
+            };
+          },
+          async createSignedUrl(path: string, expiresIn: number) {
+            const key = `${bucket}/${path}`;
+            if (!storageObjects.has(key)) {
+              return { data: null, error: { message: "Object not found" } };
+            }
+            return {
+              data: { signedUrl: `https://storage.test/${bucket}/${path}?expires=${expiresIn}` },
+              error: null,
+            };
+          },
+        };
+      },
+    },
   };
 
-  return { supabase: supabase as unknown as SupabaseClientOfAction, tables };
+  return { supabase: supabase as unknown as SupabaseClientOfAction, tables, storage: storageObjects };
 }
 
 function pick(row: Row, cols: string): Row {

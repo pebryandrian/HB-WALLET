@@ -1,3 +1,5 @@
+import { deleteUserReceiptObjects } from "@/lib/profile/storage-cleanup";
+
 /**
  * Penghapusan akun oleh pemiliknya sendiri.
  *
@@ -83,6 +85,11 @@ export async function deleteAccountData({
       return { ok: false, message: GENERIC_ERROR };
     }
     if (!(await del(`/rest/v1/profiles?id=eq.${encodedId}`))) {
+      return { ok: false, message: GENERIC_ERROR };
+    }
+
+    // Foto struk di bucket privat ikut dihapus sebelum akun login ditutup.
+    if (!(await deleteUserReceiptObjects({ base, userId, adminKey, fetchImpl }))) {
       return { ok: false, message: GENERIC_ERROR };
     }
 

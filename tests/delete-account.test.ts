@@ -79,8 +79,9 @@ describe("deleteAccountData", () => {
     expect(urls).toContain(`/rest/v1/budget_invites?owner_id=eq.${USER_ID}`);
     expect(urls).toContain(`/rest/v1/profiles?id=eq.${USER_ID}`);
     expect(urls.at(-1)).toBe(`/auth/v1/admin/users/${USER_ID}`);
-    expect(calls.every((c) => c.method === "DELETE")).toBe(true);
-    expect(calls.every((c) => c.auth === "Bearer service-key")).toBe(true);
+    const deletes = calls.filter((c) => c.method === "DELETE");
+    expect(deletes.every((c) => c.url.includes("/rest/v1/") || c.url.includes("/auth/v1/"))).toBe(true);
+    expect(deletes.every((c) => c.auth === "Bearer service-key")).toBe(true);
   });
 
   it("stops on the first failed delete and reports a generic error", async () => {

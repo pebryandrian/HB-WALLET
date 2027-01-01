@@ -3,7 +3,18 @@
 import { revalidatePath } from "next/cache";
 
 import { getCurrentUser } from "@/lib/auth/session";
-import { isMissingDescriptionColumn, isUniqueViolation, mapDbError } from "@/lib/errors";
+import {
+  isMissingDescriptionColumn,
+  isMissingReceiptPathColumn,
+  isUniqueViolation,
+  mapDbError,
+} from "@/lib/errors";
+import { isValidReceiptDataUrl } from "@/lib/imports/receipt";
+import {
+  attachReceiptPhoto,
+  isOwnedReceiptPath,
+  removeReceiptObject,
+} from "@/lib/imports/receipt-storage";
 import { generateNotifications } from "@/lib/notifications/generate";
 import { fieldErrors, transactionSchema, uuidSchema } from "@/lib/validation";
 import type { TransactionType } from "@/types/db";
@@ -154,6 +165,14 @@ export async function createTransaction(
   const { supabase, user } = await getCurrentUser();
   if (!user) return { message: "Sesi habis. Muat ulang halaman lalu coba lagi." };
 
+  // Foto struk opsional dari hasil scan; bila ada harus berupa data URL gambar
+  // yang valid dan berukuran wajar.
+  const rawReceipt = formData.get("receipt_data_url");
+  const receiptDataUrl = typeof rawReceipt === "string" && rawReceipt.length > 0 ? rawReceipt : null;
+  if (receiptDataUrl && !isValidReceiptDataUrl(receiptDataUrl)) {
+    return { message: "Foto struk tidak valid atau terlalu besar. Coba scan ulang." };
+  }
+
   // Pengiriman ulang antrean offline dengan client_id yang sama tidak boleh
   // mencatat transaksi dua kali: kembalikan transaksi yang sudah ada.
   const existingId = await findByClientId(supabase, user.id, parsed.data.client_id);
@@ -213,9 +232,27 @@ export async function createTransaction(
     return { message: mapDbError(error, "Gagal menyimpan transaksi. Coba lagi sebentar lagi.") };
   }
 
+  let receiptSaved = false;
+  if (receiptDataUrl) {
+    const attached = await attachReceiptPhoto(supabase, {
+      userId: user.id,
+      transactionId: inserted.id,
+      dataUrl: receiptDataUrl,
+    });
+    receiptSaved = attached.saved;
+  }
+
   await refreshNotificationsSafely(supabase, user.id);
   revalidateTransactionPages();
-  return { ok: true, id: inserted.id, message: "Transaksi berhasil disimpan." };
+  return {
+    ok: true,
+    id: inserted.id,
+    message: receiptDataUrl && !receiptSaved
+      ? "Transaksi berhasil disimpan, tetapi foto struk gagal disimpan."
+      : receiptSaved
+        ? "Transaksi dan foto struk berhasil disimpan."
+        : "Transaksi berhasil disimpan.",
+  };
 }
 
 export async function updateTransaction(
@@ -317,6 +354,55 @@ export async function deleteTransaction(rawId: string): Promise<TransactionState
   await refreshNotificationsSafely(supabase, user.id);
   revalidateTransactionPages();
   return { ok: true, id: deleted.id, message: "Transaksi dihapus." };
+}
+
+/**
+ * Hapus foto struk sebuah transaksi: hapus objek di bucket privat (hanya
+ * folder milik pengguna) lalu kosongkan `receipt_path`. Transaksinya tetap ada.
+ */
+export async function deleteTransactionReceipt(rawId: string): Promise<TransactionState> {
+  const idParsed = uuidSchema.safeParse(rawId);
+  if (!idParsed.success) return { ok: false, message: "Transaksi tidak ditemukan." };
+
+  const { supabase, user } = await getCurrentUser();
+  if (!user) return { ok: false, message: "Sesi habis." };
+
+  const { data: row, error: readError } = await supabase
+    .from("transactions")
+    .select("id, receipt_path")
+    .eq("id", idParsed.data)
+    .eq("user_id", user.id)
+    .is("deleted_at", null)
+    .maybeSingle();
+
+  if (readError) {
+    if (isMissingReceiptPathColumn(readError)) {
+      return { ok: false, message: "Fitur foto struk belum aktif. Terapkan migrasi 0017_receipt_photos.sql." };
+    }
+    return { ok: false, message: mapDbError(readError, "Gagal menghapus foto struk.") };
+  }
+  if (!row) return { ok: false, message: "Transaksi tidak ditemukan." };
+
+  const path = typeof row.receipt_path === "string" ? row.receipt_path : null;
+  if (!path) return { ok: true, message: "Transaksi ini tidak punya foto struk." };
+
+  // Objek hanya dihapus bila path memang berada di folder milik pengguna.
+  if (isOwnedReceiptPath(path, user.id)) {
+    await removeReceiptObject(supabase, path);
+  }
+
+  const { error: updateError } = await supabase
+    .from("transactions")
+    .update({ receipt_path: null })
+    .eq("id", idParsed.data)
+    .eq("user_id", user.id)
+    .eq("receipt_path", path);
+
+  if (updateError) return { ok: false, message: mapDbError(updateError, "Gagal menghapus foto struk.") };
+
+  revalidatePath(`/transaksi/${idParsed.data}`);
+  revalidatePath("/transaksi");
+  return { ok: true, message: "Foto struk dihapus." };
 }
 
 /** Restore a soft-deleted transaction (undo). */

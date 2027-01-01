@@ -163,6 +163,7 @@ export function TransactionForm({
 
         if (isCreate) {
           formData.set("client_id", clientId);
+          if (receiptDataUrl) formData.set("receipt_data_url", receiptDataUrl);
           const res = await createTransaction(undefined, formData);
           if (res?.ok) {
             clientIdRef.current = "";
@@ -204,6 +205,7 @@ export function TransactionForm({
   const [dateState, setDateState] = useState<string>(initial?.date ?? todayISO);
   const [scanInfo, setScanInfo] = useState<{ ok: boolean; text: string } | null>(null);
   const [scanRevision, setScanRevision] = useState(0);
+  const [receiptDataUrl, setReceiptDataUrl] = useState<string | null>(null);
   const [prefill, setPrefill] = useState<{
     amount: number;
     description: string;
@@ -214,7 +216,7 @@ export function TransactionForm({
     [categories],
   );
 
-  function handleReceiptScan(scan: ReceiptScan) {
+  function handleReceiptScan(scan: ReceiptScan, imageDataUrl: string) {
     const matchedCategory = scan.category
       ? categories.find(
           (c) =>
@@ -226,6 +228,7 @@ export function TransactionForm({
     setCategoryState(matchedCategory?.id ?? "");
     setDateState(scan.date || todayISO);
     setPrefill({ amount: scan.total, description: scan.merchant, note: scan.note });
+    setReceiptDataUrl(imageDataUrl);
     setScanRevision((value) => value + 1);
     setState(undefined);
     setScanInfo({
@@ -297,8 +300,22 @@ export function TransactionForm({
           />
           <p className="mt-2 text-[11px] font-medium text-muted">
             Foto struk belanja → deskripsi, tanggal, total, kategori, dan rincian item di catatan
-            terisi otomatis. Butuh koneksi internet.
+            terisi otomatis. Foto ikut tersimpan privat di detail transaksi. Butuh koneksi
+            internet.
           </p>
+          {receiptDataUrl ? (
+            <div className="mt-2 flex items-center gap-3 rounded-xl border-2 border-border bg-surface-2 p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={receiptDataUrl}
+                alt="Pratinjau foto struk"
+                className="size-14 shrink-0 rounded-lg border-2 border-border object-cover"
+              />
+              <p className="min-w-0 flex-1 text-[11px] font-semibold text-muted">
+                Foto struk akan disimpan bersama transaksi ini saat kamu menyimpan online.
+              </p>
+            </div>
+          ) : null}
           {scanInfo ? (
             <p
               className={cn(

@@ -83,7 +83,9 @@ export default function PrivacyPage() {
             <>
               <strong>Scan struk otomatis</strong>: jika kamu memakai fitur scan struk, foto
               struk dikirim ke Google Gemini API untuk dibaca otomatis menjadi data transaksi.
-              Gambar struk tidak disimpan di server HB Wallet.
+              Foto struk hanya disimpan bila kamu menyimpan transaksinya, di penyimpanan privat
+              Supabase Storage milik akunmu. Hanya kamu yang bisa melihatnya, dan foto ikut
+              terhapus saat kamu menghapus foto, mereset data, atau menghapus akun.
             </>,
             <>
               <strong>Kewajiban hukum</strong>: bila diwajibkan oleh hukum yang berlaku atau
@@ -106,9 +108,9 @@ export default function PrivacyPage() {
         <p>
           Data disimpan selama akunmu aktif. Kamu dapat menghapus akun beserta seluruh datamu
           langsung dari aplikasi: <strong>Pengaturan → Hapus akun</strong>. Setelah dikonfirmasi,
-          profil, dompet, transaksi, budget, kategori, tujuan, utang, aturan berulang, riwayat
-          impor, langganan push, dan keanggotaan budget bersama dihapus dari database aktif dan
-          akun loginmu ditutup. Kamu juga bisa meminta penghapusan lewat email; lihat{" "}
+          profil, dompet, transaksi, foto struk, budget, kategori, tujuan, utang, aturan berulang,
+          riwayat impor, langganan push, dan keanggotaan budget bersama dihapus dari database
+          aktif dan akun loginmu ditutup. Kamu juga bisa meminta penghapusan lewat email; lihat{" "}
           <Link href="/hapus-akun" className="font-semibold underline decoration-2 underline-offset-2">
             halaman Hapus Akun
           </Link>

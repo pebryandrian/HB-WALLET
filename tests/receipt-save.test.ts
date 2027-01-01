@@ -165,4 +165,35 @@ describe("saveReceiptTransaction", () => {
     expect(res?.ok).toBe(false);
     expect(res?.message).toMatch(/sesi habis/i);
   });
+
+  it("saves the scanned receipt photo and links receipt_path", async () => {
+    const fake = setup();
+    const image = `data:image/jpeg;base64,${Buffer.from("receipt-photo-bytes").toString("base64")}`;
+    const res = await saveReceiptTransaction(undefined, form({ receipt_data_url: image }));
+    expect(res?.ok).toBe(true);
+    expect(res?.message).toMatch(/foto struk ikut tersimpan/i);
+
+    const inserted = fake.tables.transactions[0];
+    expect(inserted.receipt_path).toBe(`${USER_ID}/${inserted.id}.jpg`);
+    expect(fake.storage.get(`receipts/${USER_ID}/${inserted.id}.jpg`)?.contentType).toBe(
+      "image/jpeg",
+    );
+    expect(fake.tables.imports[0].raw).toMatchObject({ receipt_saved: true });
+  });
+
+  it("rejects an invalid receipt photo and skips upload when migration 0017 is missing", async () => {
+    const fake = setup();
+    const invalid = await saveReceiptTransaction(undefined, form({ receipt_data_url: "rusak" }));
+    expect(invalid?.ok).toBe(false);
+    expect(invalid?.message).toMatch(/foto struk tidak valid/i);
+    expect(fake.tables.transactions).toHaveLength(0);
+
+    const legacy = setup(baseTables(), { missingReceiptPathColumn: true });
+    const image = `data:image/jpeg;base64,${Buffer.from("receipt-photo-bytes").toString("base64")}`;
+    const res = await saveReceiptTransaction(undefined, form({ receipt_data_url: image }));
+    expect(res?.ok).toBe(true);
+    expect(res?.message).toMatch(/foto struk gagal disimpan/i);
+    expect(legacy.tables.transactions).toHaveLength(1);
+    expect(legacy.storage.size).toBe(0);
+  });
 });

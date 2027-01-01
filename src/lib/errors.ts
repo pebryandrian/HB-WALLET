@@ -53,6 +53,21 @@ export function isMissingBucketColumn(error: unknown): boolean {
 }
 
 /**
+ * True when Postgres/PostgREST reports that `transactions.receipt_path` does
+ * not exist yet (migration 0017 not applied). Used to keep transaction screens
+ * working during rollout.
+ */
+export function isMissingReceiptPathColumn(error: unknown): boolean {
+  const code = dbErrorCode(error);
+  if (code !== "42703" && code !== "PGRST204") return false;
+  const message =
+    error && typeof error === "object" && "message" in error && typeof (error as { message?: unknown }).message === "string"
+      ? (error as { message: string }).message
+      : "";
+  return /transactions\.receipt_path|['"]receipt_path['"] column|column "?receipt_path"?/i.test(message);
+}
+
+/**
  * Throw when a read query failed. Loaders call this so route error boundaries
  * show a retry state instead of an empty page (or a wrong redirect).
  * Messages are server-side only; client components never receive them.

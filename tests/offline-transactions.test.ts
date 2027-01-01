@@ -21,6 +21,7 @@ vi.mock("@/lib/transactions/actions", () => ({
   createTransaction: (...args: unknown[]) => createTransaction(...args),
   updateTransaction: (...args: unknown[]) => updateTransaction(...args),
   deleteTransaction: (...args: unknown[]) => deleteTransaction(...args),
+  deleteTransactionReceipt: vi.fn(async () => ({ ok: true, message: "Foto struk dihapus." })),
   restoreTransaction: (...args: unknown[]) => restoreTransaction(...args),
 }));
 

@@ -117,7 +117,8 @@ export function ReceiptScanButton({
   className = "space-y-2",
 }: {
   categories: readonly string[];
-  onScanned: (scan: ReceiptScan) => void;
+  /** `imageDataUrl` adalah foto struk terkompres yang siap disimpan. */
+  onScanned: (scan: ReceiptScan, imageDataUrl: string) => void;
   label?: string;
   disabled?: boolean;
   fullWidth?: boolean;
@@ -142,7 +143,7 @@ export function ReceiptScanButton({
           setError(res.message);
           return;
         }
-        onScanned(res.data);
+        onScanned(res.data, imageDataUrl);
       } catch (err) {
         setError(
           err instanceof Error && err.message

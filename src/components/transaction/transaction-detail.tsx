@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Pencil, Trash2, Undo2 } from "lucide-react";
+import { ArrowLeft, Camera, Eye, Pencil, Trash2, Undo2, X } from "lucide-react";
 
 import { OfflineAwareLink } from "@/components/offline/offline-aware-link";
 import { Money } from "@/components/privacy/privacy-provider";
@@ -18,7 +18,7 @@ import {
   newClientId,
   removeQueueItem,
 } from "@/lib/offline/queue";
-import { deleteTransaction, restoreTransaction } from "@/lib/transactions/actions";
+import { deleteTransaction, deleteTransactionReceipt, restoreTransaction } from "@/lib/transactions/actions";
 import type { TransactionListItem } from "@/lib/data/transactions";
 
 const TYPE_LABEL: Record<TransactionListItem["type"], string> = {
@@ -36,10 +36,13 @@ const TYPE_BLOCK: Record<TransactionListItem["type"], string> = {
 export function TransactionDetail({
   transaction,
   userId,
+  receiptUrl = null,
 }: {
   transaction: TransactionListItem;
   /** Pemilik antrean offline (hapus saat offline). */
   userId: string;
+  /** Signed URL foto struk dari server (bucket privat), null bila tidak ada. */
+  receiptUrl?: string | null;
 }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
@@ -48,9 +51,34 @@ export function TransactionDetail({
   const [queuedDeleteClientId, setQueuedDeleteClientId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [photoRemoved, setPhotoRemoved] = useState(false);
+  const [viewingPhoto, setViewingPhoto] = useState(false);
+  const [confirmRemovePhoto, setConfirmRemovePhoto] = useState(false);
+  const [photoPending, startPhotoTransition] = useTransition();
 
+  const photoUrl = photoRemoved ? null : receiptUrl;
   const signed = <Money amount={transaction.amount} signed={transaction.type} />;
   const queuedDelete = queuedDeleteClientId !== null;
+
+  function handleRemovePhoto() {
+    setError(null);
+    startPhotoTransition(async () => {
+      try {
+        const res = await deleteTransactionReceipt(transaction.id);
+        setConfirmRemovePhoto(false);
+        if (res?.ok) {
+          setViewingPhoto(false);
+          setPhotoRemoved(true);
+          setMessage(res.message ?? "Foto struk dihapus.");
+        } else {
+          setError(res?.message ?? "Gagal menghapus foto struk.");
+        }
+      } catch {
+        setConfirmRemovePhoto(false);
+        setError("Gagal menghapus foto struk. Periksa koneksi lalu coba lagi.");
+      }
+    });
+  }
 
   function queueDelete(): boolean {
     const item = createDeleteQueueItem(newClientId(), userId, transaction.id, {
@@ -257,6 +285,56 @@ export function TransactionDetail({
             </dl>
           </section>
 
+          {photoUrl ? (
+            <section
+              className="hb-enter mt-4 rounded-card border-2 border-border bg-surface p-5 shadow-nb"
+              style={enterDelay(120)}
+              aria-label="Foto struk"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-muted uppercase">
+                  <Camera aria-hidden className="size-3.5" /> Foto struk
+                </h2>
+                <span className="text-[11px] font-semibold text-muted">Privat · hanya kamu</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingPhoto(true)}
+                aria-label="Lihat foto struk ukuran penuh"
+                className="mt-3 block w-full overflow-hidden rounded-xl border-2 border-border bg-surface-2 transition active:translate-x-[2px] active:translate-y-[2px]"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={photoUrl}
+                  alt={`Foto struk transaksi ${transaction.description}`}
+                  className="max-h-56 w-full object-cover"
+                />
+              </button>
+              <div className="mt-3 flex gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  fullWidth
+                  onClick={() => setViewingPhoto(true)}
+                  leading={<Eye aria-hidden className="size-4" />}
+                >
+                  Lihat foto
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  fullWidth
+                  loading={photoPending}
+                  disabled={photoPending}
+                  onClick={() => setConfirmRemovePhoto(true)}
+                  leading={<Trash2 aria-hidden className="size-4" />}
+                >
+                  Hapus foto
+                </Button>
+              </div>
+            </section>
+          ) : null}
+
           {message ? (
             <p
               className="hb-enter mt-3 rounded-xl border-2 border-ink bg-block-green px-3 py-2 text-xs font-semibold text-ink shadow-ink-xs"
@@ -311,6 +389,93 @@ export function TransactionDetail({
         onConfirm={handleDelete}
         onCancel={() => setConfirming(false)}
       />
+
+      <ConfirmDialog
+        open={confirmRemovePhoto}
+        title="Hapus foto struk?"
+        description="Foto struk akan dihapus permanen dari transaksi ini. Transaksi dan catatannya tetap tersimpan."
+        confirmLabel="Hapus foto"
+        destructive
+        pending={photoPending}
+        onConfirm={handleRemovePhoto}
+        onCancel={() => setConfirmRemovePhoto(false)}
+      />
+
+      <ReceiptPhotoDialog
+        open={viewingPhoto}
+        url={photoUrl}
+        description={transaction.description}
+        onClose={() => setViewingPhoto(false)}
+      />
     </div>
+  );
+}
+
+function ReceiptPhotoDialog({
+  open,
+  url,
+  description,
+  onClose,
+}: {
+  open: boolean;
+  url: string | null;
+  description: string;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    else if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="receipt-photo-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === dialogRef.current) onClose();
+      }}
+      className="m-auto w-[calc(100%-1.5rem)] max-w-2xl rounded-card border-2 border-border bg-surface p-0 text-fg shadow-nb-lg backdrop:bg-black/70 open:animate-none"
+    >
+      {open && url ? (
+        <div className="hb-dialog-in p-4">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 id="receipt-photo-title" className="font-display text-base font-bold text-fg">
+              Foto struk
+            </h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup foto struk"
+              className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-border bg-surface text-fg shadow-nb-xs transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
+            >
+              <X aria-hidden className="size-4 stroke-[2.5]" />
+            </button>
+          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={url}
+            alt={`Foto struk transaksi ${description}`}
+            className="mx-auto max-h-[75vh] w-auto max-w-full rounded-xl border-2 border-border object-contain"
+          />
+        </div>
+      ) : null}
+    </dialog>
   );
 }

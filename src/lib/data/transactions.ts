@@ -1,11 +1,84 @@
 import type { Category, TransactionType, Wallet } from "@/types/db";
-import { assertNoDbError, isMissingDescriptionColumn } from "@/lib/errors";
+import {
+  assertNoDbError,
+  isMissingDescriptionColumn,
+  isMissingReceiptPathColumn,
+} from "@/lib/errors";
 
 type SB = Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>;
 
-const TXN_SELECT_WITH_DESC = "id, type, amount, description, note, date, category_id, wallet_id, to_wallet_id";
-/** Legacy select used until migration 0006 (transactions.description) is applied. */
-const TXN_SELECT_WITHOUT_DESC = "id, type, amount, note, date, category_id, wallet_id, to_wallet_id";
+/**
+ * Select variants, newest schema first: migration 0006 adds `description`
+ * and migration 0017 adds `receipt_path`. Loaders fall back gracefully so the
+ * app keeps working before a migration is applied.
+ */
+const TXN_SELECT_VARIANTS: ReadonlyArray<{
+  columns: string;
+  hasDescription: boolean;
+  hasReceipt: boolean;
+}> = [
+  {
+    columns:
+      "id, type, amount, description, note, date, category_id, wallet_id, to_wallet_id, receipt_path",
+    hasDescription: true,
+    hasReceipt: true,
+  },
+  {
+    columns: "id, type, amount, description, note, date, category_id, wallet_id, to_wallet_id",
+    hasDescription: true,
+    hasReceipt: false,
+  },
+  {
+    columns: "id, type, amount, note, date, category_id, wallet_id, to_wallet_id, receipt_path",
+    hasDescription: false,
+    hasReceipt: true,
+  },
+  {
+    columns: "id, type, amount, note, date, category_id, wallet_id, to_wallet_id",
+    hasDescription: false,
+    hasReceipt: false,
+  },
+];
+
+type QueryErrorLike = { code?: string | null; message?: string } | null;
+
+type SchemaAttemptResult<T> = {
+  data: T | null;
+  error: QueryErrorLike;
+  hasDescription: boolean;
+  hasReceipt: boolean;
+};
+
+async function runWithSchemaFallback<T>(
+  run: (columns: string) => PromiseLike<{ data: T | null; error: QueryErrorLike }>,
+  initial: { hasDescription: boolean; hasReceipt: boolean },
+): Promise<SchemaAttemptResult<T>> {
+  let hasDescription = initial.hasDescription;
+  let hasReceipt = initial.hasReceipt;
+  let lastError: QueryErrorLike = null;
+  for (const variant of TXN_SELECT_VARIANTS) {
+    if (variant.hasDescription && !hasDescription) continue;
+    if (variant.hasReceipt && !hasReceipt) continue;
+    const result = await run(variant.columns);
+    if (result.error && isMissingDescriptionColumn(result.error)) {
+      hasDescription = false;
+      lastError = result.error;
+      continue;
+    }
+    if (result.error && isMissingReceiptPathColumn(result.error)) {
+      hasReceipt = false;
+      lastError = result.error;
+      continue;
+    }
+    return {
+      data: result.data,
+      error: result.error,
+      hasDescription: variant.hasDescription,
+      hasReceipt: variant.hasReceipt,
+    };
+  }
+  return { data: null, error: lastError, hasDescription, hasReceipt };
+}
 
 export interface TransactionListItem {
   id: string;
@@ -21,6 +94,8 @@ export interface TransactionListItem {
   categoryIcon: string;
   walletName: string;
   toWalletName: string | null;
+  /** Path foto struk di bucket privat (null bila tidak ada / migrasi 0017 belum ada). */
+  receiptPath?: string | null;
 }
 
 export interface TransactionsPageData {
@@ -35,12 +110,13 @@ type RawBalanceTransaction = {
   id: string;
   type: TransactionType;
   amount: number;
-  description: string | null;
+  description?: string | null;
   note: string | null;
   date: string;
   category_id: string | null;
   wallet_id: string;
   to_wallet_id: string | null;
+  receipt_path?: string | null;
 };
 
 /**
@@ -61,7 +137,7 @@ export async function getTransactionsPageData(supabase: SB, userId: string): Pro
 
   // Categories, wallets, and the transaction list are independent queries:
   // start all three at once instead of waiting for lookups before transactions.
-  const [categoryRes, walletRes, txnRes] = await Promise.all([
+  const [categoryRes, walletRes, firstTxn] = await Promise.all([
     supabase
       .from("categories")
       .select("id, name, icon, type, archived")
@@ -69,19 +145,37 @@ export async function getTransactionsPageData(supabase: SB, userId: string): Pro
       .order("type")
       .order("sort_order"),
     supabase.from("wallets").select("id, name, type, archived").eq("user_id", userId).order("created_at"),
-    buildTxnQuery(TXN_SELECT_WITH_DESC),
+    buildTxnQuery(TXN_SELECT_VARIANTS[0].columns),
   ]);
   const { data: categoryRows, error: categoryError } = categoryRes;
   const { data: walletRows, error: walletError } = walletRes;
 
-  let hasDescription = true;
-  let txnResult = txnRes;
-  if (txnResult.error && isMissingDescriptionColumn(txnResult.error)) {
-    hasDescription = false;
-    txnResult = await buildTxnQuery(TXN_SELECT_WITHOUT_DESC);
+  let txnResult: SchemaAttemptResult<RawBalanceTransaction[]>;
+  if (
+    firstTxn.error &&
+    (isMissingDescriptionColumn(firstTxn.error) || isMissingReceiptPathColumn(firstTxn.error))
+  ) {
+    txnResult = await runWithSchemaFallback<RawBalanceTransaction[]>(
+      async (columns) =>
+        (await buildTxnQuery(columns)) as unknown as {
+          data: RawBalanceTransaction[] | null;
+          error: QueryErrorLike;
+        },
+      {
+        hasDescription: !isMissingDescriptionColumn(firstTxn.error),
+        hasReceipt: !isMissingReceiptPathColumn(firstTxn.error),
+      },
+    );
+  } else {
+    txnResult = {
+      data: (firstTxn.data ?? null) as unknown as RawBalanceTransaction[] | null,
+      error: firstTxn.error,
+      hasDescription: true,
+      hasReceipt: true,
+    };
   }
-  const { data: txnRows, error: txnError } = txnResult;
-  assertNoDbError(txnError, "transactions");
+
+  assertNoDbError(txnResult.error, "transactions");
   assertNoDbError(categoryError, "transaction categories");
   assertNoDbError(walletError, "transaction wallets");
 
@@ -90,18 +184,17 @@ export async function getTransactionsPageData(supabase: SB, userId: string): Pro
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
   const walletMap = new Map(wallets.map((w) => [w.id, w]));
 
-  type RowCompat = RawBalanceTransaction & { description?: string | null };
-  const transactions: TransactionListItem[] = ((txnRows ?? []) as unknown as RowCompat[]).map((t) => {
+  const transactions: TransactionListItem[] = (txnResult.data ?? []).map((t) => {
     const category = t.category_id ? categoryMap.get(t.category_id) : undefined;
     const wallet = walletMap.get(t.wallet_id);
     const toWallet = t.to_wallet_id ? walletMap.get(t.to_wallet_id) : undefined;
-    const rawDescription = hasDescription ? t.description : t.note;
+    const rawDescription = txnResult.hasDescription ? t.description : t.note;
     return {
       id: t.id,
       type: t.type,
       amount: t.amount,
       description: rawDescription?.trim() || (t.type === "transfer" ? "Transfer" : category?.name ?? "Transaksi"),
-      note: hasDescription ? t.note : null,
+      note: txnResult.hasDescription ? t.note : null,
       date: t.date,
       category_id: t.category_id,
       wallet_id: t.wallet_id,
@@ -110,6 +203,7 @@ export async function getTransactionsPageData(supabase: SB, userId: string): Pro
       categoryIcon: category?.icon ?? (t.type === "transfer" ? "banknote" : "tag"),
       walletName: wallet?.name ?? "Dompet",
       toWalletName: toWallet?.name ?? null,
+      receiptPath: txnResult.hasReceipt ? (t.receipt_path ?? null) : null,
     };
   });
 
@@ -124,8 +218,6 @@ export async function getTransactionById(
 ): Promise<TransactionListItem | null> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
 
-  const selectWithDesc = "id, type, amount, description, note, date, category_id, wallet_id, to_wallet_id";
-  const selectWithoutDesc = "id, type, amount, note, date, category_id, wallet_id, to_wallet_id";
   const buildDetailQuery = (columns: string) =>
     supabase
       .from("transactions")
@@ -137,12 +229,30 @@ export async function getTransactionById(
 
   // Transaksi, kategori, dan dompet diambil bersamaan: label tidak perlu
   // menunggu transaksi selesai, dan transaksi tidak menunggu dua query lain.
-  const detailPromise = (async () => {
-    const first = await buildDetailQuery(selectWithDesc);
-    if (first.error && isMissingDescriptionColumn(first.error)) {
-      return { detail: await buildDetailQuery(selectWithoutDesc), hasDescription: false };
+  const detailPromise = (async (): Promise<SchemaAttemptResult<RawBalanceTransaction>> => {
+    const first = await buildDetailQuery(TXN_SELECT_VARIANTS[0].columns);
+    if (
+      first.error &&
+      (isMissingDescriptionColumn(first.error) || isMissingReceiptPathColumn(first.error))
+    ) {
+      return runWithSchemaFallback<RawBalanceTransaction>(
+        async (columns) =>
+          (await buildDetailQuery(columns)) as unknown as {
+            data: RawBalanceTransaction | null;
+            error: QueryErrorLike;
+          },
+        {
+          hasDescription: !isMissingDescriptionColumn(first.error),
+          hasReceipt: !isMissingReceiptPathColumn(first.error),
+        },
+      );
     }
-    return { detail: first, hasDescription: true };
+    return {
+      data: (first.data ?? null) as unknown as RawBalanceTransaction | null,
+      error: first.error,
+      hasDescription: true,
+      hasReceipt: true,
+    };
   })();
   const categoriesPromise = supabase
     .from("categories")
@@ -150,15 +260,17 @@ export async function getTransactionById(
     .eq("user_id", userId);
   const walletsPromise = supabase.from("wallets").select("id, name").eq("user_id", userId);
 
-  const [{ detail, hasDescription }, { data: categoryRows, error: categoryError }, { data: walletRows, error: walletError }] =
-    await Promise.all([detailPromise, categoriesPromise, walletsPromise]);
-  const { data: t, error: txnError } = detail;
+  const [
+    { data: t, error: txnError, hasDescription, hasReceipt },
+    { data: categoryRows, error: categoryError },
+    { data: walletRows, error: walletError },
+  ] = await Promise.all([detailPromise, categoriesPromise, walletsPromise]);
   assertNoDbError(txnError, "transaction detail");
   assertNoDbError(categoryError, "transaction category");
   assertNoDbError(walletError, "transaction wallets");
 
   if (!t) return null;
-  const row = t as unknown as RawBalanceTransaction & { description?: string | null };
+  const row = t;
   const category = row.category_id
     ? ((categoryRows ?? []) as { id: string; name: string; icon: string }[]).find(
         (c) => c.id === row.category_id,
@@ -184,6 +296,7 @@ export async function getTransactionById(
     categoryIcon: category?.icon ?? (row.type === "transfer" ? "banknote" : "tag"),
     walletName: walletMap.get(row.wallet_id) ?? "Dompet",
     toWalletName: row.to_wallet_id ? walletMap.get(row.to_wallet_id) ?? null : null,
+    receiptPath: hasReceipt ? (row.receipt_path ?? null) : null,
   };
 }
 

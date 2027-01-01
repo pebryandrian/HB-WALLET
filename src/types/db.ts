@@ -45,6 +45,8 @@ export type Transaction = {
   date: string;
   recurring_id: string | null;
   client_id: string | null;
+  /** Path objek foto struk di bucket privat `receipts` (migrasi 0017). */
+  receipt_path: string | null;
   deleted_at: string | null;
   created_at: string;
   updated_at: string;
@@ -270,6 +272,7 @@ export type Database = {
           note?: string | null;
           recurring_id?: string | null;
           client_id?: string | null;
+          receipt_path?: string | null;
           deleted_at?: string | null;
           id?: string;
         },

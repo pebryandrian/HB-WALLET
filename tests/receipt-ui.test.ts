@@ -29,12 +29,15 @@ vi.mock("@/components/imports/receipt-scan-button", () => ({
     onScanned,
     label = "Scan struk",
   }: {
-    onScanned: (scan: typeof FAKE_SCAN) => void;
+    onScanned: (scan: typeof FAKE_SCAN, imageDataUrl: string) => void;
     label?: string;
   }) =>
     h(
       "button",
-      { type: "button", onClick: () => onScanned(FAKE_SCAN) },
+      {
+        type: "button",
+        onClick: () => onScanned(FAKE_SCAN, `data:image/jpeg;base64,${"A".repeat(64)}`),
+      },
       label,
     ),
 }));
@@ -165,6 +168,7 @@ describe("ReceiptImport on /impor", () => {
     expect(formData.get("wallet_id")).toBe(WALLET);
     expect(formData.get("note")).toBe("Item: Kopi Rp18.000, Roti Rp27.000");
     expect(formData.get("items_count")).toBe("2");
+    expect(formData.get("receipt_data_url")).toBe(`data:image/jpeg;base64,${"A".repeat(64)}`);
 
     expect(await screen.findByText('Transaksi "Indomaret" dari struk disimpan.')).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Simpan transaksi struk" })).toBeNull();

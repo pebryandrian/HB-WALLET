@@ -1,3 +1,5 @@
+import { deleteUserReceiptObjects } from "@/lib/profile/storage-cleanup";
+
 /**
  * Reset seluruh data keuangan milik pengguna yang sedang login tanpa menghapus
  * akunnya.
@@ -64,6 +66,12 @@ export async function resetFinancialData({
   }
 
   try {
+    // Foto struk di bucket privat ikut dibersihkan lebih dulu; aman diulang
+    // dan tidak menyentuh objek di luar folder pengguna.
+    if (!(await deleteUserReceiptObjects({ base, userId, adminKey, fetchImpl }))) {
+      return { ok: false, message: GENERIC_ERROR };
+    }
+
     for (const table of RESET_TABLES) {
       if (!(await del(`/rest/v1/${table}?user_id=eq.${encodedId}`))) {
         return { ok: false, message: GENERIC_ERROR };

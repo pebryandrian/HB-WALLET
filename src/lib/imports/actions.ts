@@ -6,6 +6,8 @@ import { revalidatePath } from "next/cache";
 
 import { getCurrentUser } from "@/lib/auth/session";
 import { isMissingDescriptionColumn, isMissingMigrationObject, isUniqueViolation, mapDbError } from "@/lib/errors";
+import { isValidReceiptDataUrl } from "@/lib/imports/receipt";
+import { attachReceiptPhoto } from "@/lib/imports/receipt-storage";
 import {
   IMPORT_TARGET_FIELDS,
   MAX_IMPORT_BYTES,
@@ -414,6 +416,12 @@ export async function saveReceiptTransaction(
   const { supabase, user } = await getCurrentUser();
   if (!user) return { ok: false, message: SESSION_EXPIRED };
 
+  const rawReceipt = formData.get("receipt_data_url");
+  const receiptDataUrl = typeof rawReceipt === "string" && rawReceipt.length > 0 ? rawReceipt : null;
+  if (receiptDataUrl && !isValidReceiptDataUrl(receiptDataUrl)) {
+    return { ok: false, message: "Foto struk tidak valid atau terlalu besar. Coba scan ulang." };
+  }
+
   const parsed = transactionSchema.safeParse({
     type: "expense",
     wallet_id: formData.get("wallet_id"),
@@ -545,6 +553,16 @@ export async function saveReceiptTransaction(
     return { ok: false, message: mapDbError(error, "Gagal menyimpan transaksi dari struk.") };
   }
 
+  let receiptSaved = false;
+  if (receiptDataUrl) {
+    const attached = await attachReceiptPhoto(supabase, {
+      userId: user.id,
+      transactionId: inserted.id,
+      dataUrl: receiptDataUrl,
+    });
+    receiptSaved = attached.saved;
+  }
+
   const itemsCount = Number(formData.get("items_count") ?? 0);
   await recordImport(supabase, user.id, "ocr", "imported", {
     total_rows: 1,
@@ -553,6 +571,7 @@ export async function saveReceiptTransaction(
     skipped_invalid: 0,
     merchant: parsed.data.description,
     items_count: Number.isFinite(itemsCount) ? Math.max(0, Math.trunc(itemsCount)) : 0,
+    ...(receiptDataUrl ? { receipt_saved: receiptSaved } : {}),
   });
   try {
     await generateNotifications(supabase, user.id);
@@ -563,7 +582,13 @@ export async function saveReceiptTransaction(
   return {
     ok: true,
     imported: 1,
-    message: `Transaksi "${parsed.data.description}" dari struk disimpan.`,
+    message:
+      `Transaksi "${parsed.data.description}" dari struk disimpan.` +
+      (receiptDataUrl
+        ? receiptSaved
+          ? " Foto struk ikut tersimpan."
+          : " Foto struk gagal disimpan."
+        : ""),
   };
 }
 

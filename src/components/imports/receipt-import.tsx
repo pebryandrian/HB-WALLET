@@ -53,6 +53,7 @@ export function ReceiptImport({
   }));
 
   const [scan, setScan] = useState<ReceiptScan | null>(null);
+  const [receiptDataUrl, setReceiptDataUrl] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState(0);
@@ -63,13 +64,14 @@ export function ReceiptImport({
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
-  function handleScan(result: ReceiptScan) {
+  function handleScan(result: ReceiptScan, imageDataUrl: string) {
     const matched = result.category
       ? expenseCategories.find(
           (c) => c.name.trim().toLowerCase() === result.category.trim().toLowerCase(),
         )
       : undefined;
     setScan(result);
+    setReceiptDataUrl(imageDataUrl);
     setRevision((value) => value + 1);
     setDescription(result.merchant);
     setAmount(result.total);
@@ -91,12 +93,14 @@ export function ReceiptImport({
     formData.set("wallet_id", walletId);
     formData.set("note", note.trim());
     formData.set("items_count", String(scan.items.length));
+    if (receiptDataUrl) formData.set("receipt_data_url", receiptDataUrl);
     startTransition(async () => {
       try {
         const res = await saveReceiptTransaction(undefined, formData);
         setMessage({ ok: Boolean(res?.ok), text: res?.message ?? "Selesai." });
         if (res?.ok) {
           setScan(null);
+          setReceiptDataUrl(null);
           router.refresh();
         }
       } catch {
@@ -127,7 +131,8 @@ export function ReceiptImport({
       </p>
       <p className="mt-1.5 text-xs text-muted">
         Foto struk belanja → merchant, tanggal, total, kategori, dan rincian item di catatan
-        terisi otomatis. Periksa lalu simpan; gambar tidak disimpan di server.
+        terisi otomatis. Foto ikut tersimpan privat di detail transaksi (hanya kamu yang bisa
+        melihatnya).
       </p>
 
       <div className="mt-3">
@@ -138,6 +143,20 @@ export function ReceiptImport({
           fullWidth
         />
       </div>
+
+      {scan && receiptDataUrl ? (
+        <div className="mt-3 flex items-center gap-3 rounded-xl border-2 border-border bg-surface-2 p-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={receiptDataUrl}
+            alt="Pratinjau foto struk"
+            className="size-16 shrink-0 rounded-lg border-2 border-border object-cover"
+          />
+          <p className="min-w-0 flex-1 text-[11px] font-semibold text-muted">
+            Foto struk siap disimpan bersama transaksi ini.
+          </p>
+        </div>
+      ) : null}
 
       {message ? (
         <div
