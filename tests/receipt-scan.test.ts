@@ -213,7 +213,7 @@ describe("scanReceipt action", () => {
     }
 
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toContain("/v1beta/models/gemini-2.5-flash:generateContent");
+    expect(calls[0].url).toContain("/v1beta/models/gemini-3.5-flash-lite:generateContent");
     const headers = calls[0].init.headers as Record<string, string>;
     expect(headers["x-goog-api-key"]).toBe("test-gemini-key");
     const body = JSON.parse(calls[0].body);
@@ -246,6 +246,11 @@ describe("scanReceipt action", () => {
     const auth = await scanReceipt({ imageDataUrl: IMAGE, categories: [] });
     expect(auth.ok).toBe(false);
     if (!auth.ok) expect(auth.message).toMatch(/GEMINI_API_KEY/);
+
+    installFetch(() => geminiResponse({ error: { status: "NOT_FOUND" } }, 404));
+    const missingModel = await scanReceipt({ imageDataUrl: IMAGE, categories: [] });
+    expect(missingModel.ok).toBe(false);
+    if (!missingModel.ok) expect(missingModel.message).toMatch(/gemini-3\.5-flash-lite/);
 
     installFetch(() => geminiResponse({ candidates: [] }));
     const unreadable = await scanReceipt({ imageDataUrl: IMAGE, categories: [] });

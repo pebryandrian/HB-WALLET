@@ -99,7 +99,7 @@ Catatan migrasi:
   Tanpa migrasi ini halaman `/aset` tetap tampil dengan pesan migrasi dan kekayaan bersih dihitung
   dari dompet, utang, dan piutang saja.
 - Scan struk otomatis membutuhkan `GEMINI_API_KEY` (opsional `GEMINI_MODEL`, default
-  `gemini-2.5-flash`) di `.env.local` dan environment Vercel. API key hanya dipakai server;
+  `gemini-3.5-flash-lite`) di `.env.local` dan environment Vercel. API key hanya dipakai server;
   tanpa key tombol Scan struk menampilkan pesan belum dikonfigurasi dan fitur lain tetap jalan.
 - `supabase/migrations/0016_goal_auto_save.sql` menambah kolom auto-save di `goals`
   (`auto_save_amount`, `auto_save_day`, `auto_save_wallet_id`, `auto_save_last_month`). Tanpa

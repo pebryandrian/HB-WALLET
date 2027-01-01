@@ -15,7 +15,7 @@ export type ReceiptScanResponse =
   | { ok: true; data: ReceiptScan }
   | { ok: false; message: string };
 
-const DEFAULT_MODEL = "gemini-2.5-flash";
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 
 const RECEIPT_SCHEMA = {
   type: "OBJECT",
@@ -124,6 +124,13 @@ export async function scanReceipt(input: {
         ok: false,
         message:
           "Layanan scan struk menolak permintaan. Periksa GEMINI_API_KEY dan GEMINI_MODEL di server.",
+      };
+    }
+    if (response.status === 404) {
+      return {
+        ok: false,
+        message:
+          "Model Gemini tidak tersedia untuk API key ini. Atur GEMINI_MODEL=gemini-3.5-flash-lite di server.",
       };
     }
     return { ok: false, message: "Scan struk gagal. Coba lagi sebentar lagi." };
