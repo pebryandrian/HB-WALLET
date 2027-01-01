@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CloudUpload, Save } from "lucide-react";
 
 import { OfflineAwareLink } from "@/components/offline/offline-aware-link";
+import { ReceiptScanButton } from "@/components/imports/receipt-scan-button";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { OptionPicker } from "@/components/ui/option-picker";
@@ -12,7 +13,9 @@ import { SlidingTabs, type SlidingTabOption } from "@/components/ui/sliding-tabs
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { CategoryPicker } from "@/components/transaction/category-picker";
+import { cn } from "@/lib/cn";
 import { renderIcon } from "@/lib/icons";
+import type { ReceiptScan } from "@/lib/imports/receipt";
 import {
   createQueueItem,
   createUpdateQueueItem,
@@ -199,6 +202,37 @@ export function TransactionForm({
   const [walletState, setWalletState] = useState<string>(defaultWallet);
   const [toWalletState, setToWalletState] = useState<string>(initial?.to_wallet_id ?? "");
   const [dateState, setDateState] = useState<string>(initial?.date ?? todayISO);
+  const [scanInfo, setScanInfo] = useState<{ ok: boolean; text: string } | null>(null);
+  const [scanRevision, setScanRevision] = useState(0);
+  const [prefill, setPrefill] = useState<{
+    amount: number;
+    description: string;
+    note: string;
+  } | null>(null);
+  const expenseCategoryNames = useMemo(
+    () => categories.filter((c) => c.type === "expense").map((c) => c.name),
+    [categories],
+  );
+
+  function handleReceiptScan(scan: ReceiptScan) {
+    const matchedCategory = scan.category
+      ? categories.find(
+          (c) =>
+            c.type === "expense" &&
+            c.name.trim().toLowerCase() === scan.category.trim().toLowerCase(),
+        )
+      : undefined;
+    setTypeState("expense");
+    setCategoryState(matchedCategory?.id ?? "");
+    setDateState(scan.date || todayISO);
+    setPrefill({ amount: scan.total, description: scan.merchant, note: scan.note });
+    setScanRevision((value) => value + 1);
+    setState(undefined);
+    setScanInfo({
+      ok: true,
+      text: `Struk terbaca${scan.merchant ? `: ${scan.merchant}` : ""}. Periksa lalu simpan.`,
+    });
+  }
 
   const walletOptions = wallets.map((w) => ({
     value: w.id,
@@ -251,6 +285,34 @@ export function TransactionForm({
         <input type="hidden" name="type" value={typeState} />
       </Field>
 
+      {mode === "create" ? (
+        <section
+          aria-label="Scan struk otomatis"
+          className="rounded-card border-2 border-border bg-surface p-4 shadow-nb"
+        >
+          <ReceiptScanButton
+            categories={expenseCategoryNames}
+            onScanned={handleReceiptScan}
+            disabled={pending}
+          />
+          <p className="mt-2 text-[11px] font-medium text-muted">
+            Foto struk belanja → deskripsi, tanggal, total, kategori, dan rincian item di catatan
+            terisi otomatis. Butuh koneksi internet.
+          </p>
+          {scanInfo ? (
+            <p
+              className={cn(
+                "mt-2 rounded-xl border-2 border-border px-3 py-2 text-xs font-semibold shadow-nb-xs",
+                scanInfo.ok ? "bg-block-green text-ink" : "bg-block-red text-block-danger",
+              )}
+              role={scanInfo.ok ? "status" : "alert"}
+            >
+              {scanInfo.text}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
       <Field
         label="Nominal"
         htmlFor="txn-amount"
@@ -258,9 +320,10 @@ export function TransactionForm({
         hint="Hanya angka bulat rupiah, tanpa desimal."
       >
         <MoneyInput
+          key={`amount-${scanRevision}`}
           id="txn-amount"
           name="amount"
-          defaultValue={initial?.amount ?? 0}
+          defaultValue={prefill?.amount ?? initial?.amount ?? 0}
           placeholder="0"
           autoFocus
         />
@@ -273,9 +336,10 @@ export function TransactionForm({
         hint="Contoh: Makan siang, Gaji bulanan, Bayar listrik."
       >
         <Input
+          key={`desc-${scanRevision}`}
           id="txn-description"
           name="description"
-          defaultValue={initial?.description ?? ""}
+          defaultValue={prefill?.description ?? initial?.description ?? ""}
           placeholder="Untuk apa transaksi ini?"
           maxLength={200}
           required
@@ -349,9 +413,10 @@ export function TransactionForm({
         hint="Detail tambahan, misalnya nama tempat atau teman makan."
       >
         <Textarea
+          key={`note-${scanRevision}`}
           id="txn-note"
           name="note"
-          defaultValue={initial?.note ?? ""}
+          defaultValue={prefill?.note ?? initial?.note ?? ""}
           placeholder="Tambahan…"
           maxLength={200}
           rows={2}

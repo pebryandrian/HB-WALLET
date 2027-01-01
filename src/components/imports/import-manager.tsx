@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileSpreadsheet, TriangleAlert, Upload, X } from "lucide-react";
 
+import { ReceiptImport } from "@/components/imports/receipt-import";
 import { Money } from "@/components/privacy/privacy-provider";
 import { Button } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
@@ -204,6 +205,7 @@ function HistoryList({ history }: { history: ImportHistoryRow[] }) {
           const total = Number(raw.total_rows ?? 0);
           const imported = Number(raw.imported ?? 0);
           const skipped = Number(raw.skipped_existing ?? 0) + Number(raw.skipped_invalid ?? 0);
+          const merchant = typeof raw.merchant === "string" && raw.merchant.trim() ? raw.merchant.trim() : null;
           return (
             <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-xs">
               <span
@@ -215,7 +217,9 @@ function HistoryList({ history }: { history: ImportHistoryRow[] }) {
                 {item.status === "imported" ? "Berhasil" : "Gagal"}
               </span>
               <span className="text-muted">
-                {imported} dari {Number.isFinite(total) ? total : 0} baris
+                {merchant
+                  ? `Scan struk: ${merchant}`
+                  : `${imported} dari ${Number.isFinite(total) ? total : 0} baris`}
                 {skipped > 0 ? ` · ${skipped} dilewati` : ""}
               </span>
               <span className="ml-auto text-[11px] font-medium text-muted">
@@ -233,10 +237,12 @@ export function ImportManager({
   wallets,
   categories,
   history,
+  todayISO,
 }: {
   wallets: ImportWallet[];
   categories: ImportCategory[];
   history: ImportHistoryRow[];
+  todayISO: string;
 }) {
   const router = useRouter();
   const [csvText, setCsvText] = useState("");
@@ -328,13 +334,15 @@ export function ImportManager({
           <FileSpreadsheet className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-display text-base font-bold">Impor transaksi dari CSV</p>
+          <p className="font-display text-base font-bold">Impor transaksi</p>
           <p className="mt-1 text-xs font-medium text-ink/80">
-            File dari ekspor HB Wallet atau mutasi bank/e-wallet. Semua diproses dulu sebagai pratinjau —
-            tidak ada yang tersimpan sebelum kamu klik Impor.
+            Scan struk belanja atau impor file CSV dari ekspor HB Wallet / mutasi bank. Semua
+            diproses dulu sebagai pratinjau — tidak ada yang tersimpan sebelum kamu simpan.
           </p>
         </div>
       </section>
+
+      <ReceiptImport wallets={wallets} categories={categories} todayISO={todayISO} />
 
       {/* Step 1: sumber data */}
       <section className="rounded-card border-2 border-border bg-surface p-5 shadow-nb">

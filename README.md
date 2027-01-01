@@ -47,6 +47,7 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | **Aset & kekayaan bersih** | Halaman `/aset`: catat aset di luar dompet (properti/kendaraan/emas/investasi/lainnya) dengan nilai manual, arsip, ringkasan kekayaan bersih = dompet + aset + piutang − utang; kartu ringkas juga tampil di Beranda |
 | **Berbagi budget (viewer + editor)** | Kode undangan sekali pakai di Pengaturan (role Hanya lihat / Bisa mengubah); pemilik bisa mengganti role anggota; `/budget` menampilkan "Budget bersama" dan editor bisa mengubah batas budget pemilik |
 | **Impor CSV** | Halaman `/impor`: file/paste CSV (format ekspor HB Wallet atau bank/e-wallet), petakan kolom, pratinjau baris + error/duplikat, impor batch idempoten, riwayat di `imports` |
+| **Scan struk otomatis (OCR)** | Tombol **Scan struk** di form transaksi baru (prefill deskripsi, tanggal, nominal, kategori, rincian item di catatan) dan panel di `/impor` (form hasil scan bisa diedit, simpan sebagai transaksi pengeluaran + riwayat impor `source = ocr`); foto dikompres di perangkat, dibaca Gemini API (`GEMINI_API_KEY`), gambar tidak disimpan di server |
 | **Notifikasi push (PWA)** | Web Push (RFC 8291 + VAPID) di Pengaturan: aktif/nonaktif per perangkat, tombol kirim tes; jenis notifikasi mengikuti preferensi akun (kartu Notifikasi); service worker menampilkan & membuka tautan notifikasi |
 | **Pengingat & penjadwal harian** | Toggle akun **Pengingat budget**, **Pengingat catat harian**, **Pengingat tagihan rutin**, **Pengingat jatuh tempo utang** di Pengaturan (tersimpan di `profiles.meta.notifPrefs`, ikut semua perangkat); `GET /api/cron` (Vercel Cron 05:00 WIB via `vercel.json`) menjalankan transaksi berulang jatuh tempo + **setoran otomatis tujuan tabungan bulanan** + membuat notifikasi (budget 80%/100%, tagihan rutin, jatuh tempo utang/piutang H-3 s/d 7 hari lewat, pengingat harian bila belum ada transaksi hari itu) lalu mengirim Web Push + push native |
 | **Push native (FCM/APNs)** | Aplikasi Android/iOS memakai `@capacitor/push-notifications`: aktif/nonaktif per perangkat, token disimpan di `native_push_tokens`, server mengirim lewat FCM HTTP v1 (Android) / APNs HTTP/2 (iOS) — tanpa SDK Firebase di server (WebCrypto + HTTP/2 bawaan Node) |
@@ -97,6 +98,9 @@ Catatan migrasi:
   `property`/`vehicle`/`gold`/`investment`/`other`, nilai manual, catatan, arsip) + RLS pemilik.
   Tanpa migrasi ini halaman `/aset` tetap tampil dengan pesan migrasi dan kekayaan bersih dihitung
   dari dompet, utang, dan piutang saja.
+- Scan struk otomatis membutuhkan `GEMINI_API_KEY` (opsional `GEMINI_MODEL`, default
+  `gemini-2.5-flash`) di `.env.local` dan environment Vercel. API key hanya dipakai server;
+  tanpa key tombol Scan struk menampilkan pesan belum dikonfigurasi dan fitur lain tetap jalan.
 - `supabase/migrations/0016_goal_auto_save.sql` menambah kolom auto-save di `goals`
   (`auto_save_amount`, `auto_save_day`, `auto_save_wallet_id`, `auto_save_last_month`). Tanpa
   migrasi ini halaman `/tujuan` tetap berjalan, form menyembunyikan pengaturan auto-save dan
@@ -420,6 +424,9 @@ tests/offline-merge.test.ts      # penggabungan tampilan daftar transaksi dengan
 tests/offline-transactions.test.ts  # integrasi antrean offline: edit form, hapus daftar/detail + batalkan, transaksi offline baru di daftar, label OfflineBar
 tests/goal-auto-save.test.ts     # setoran otomatis tujuan bulanan: jatuh tempo, idempotensi per bulan, transfer sumber, rollback, migrasi 0016
 tests/reset-data.test.ts          # reset data keuangan: urutan hapus, seed ulang kategori, akun/profil tetap, konfirmasi RESET
+tests/receipt-scan.test.ts        # scan struk: normalisasi hasil Gemini, catatan item, validasi gambar, action & error
+tests/receipt-save.test.ts        # simpan transaksi struk: idempotensi, validasi dompet/kategori, riwayat impor source ocr
+tests/receipt-ui.test.ts          # prefill form transaksi baru & panel scan struk di /impor
 tests/csv.test.ts                # ekspor CSV aman Excel + proteksi formula
 tests/recurring.test.ts          # tanggal berikutnya aturan berulang
 tests/calendar.test.ts           # grid kalender pemilih tanggal
@@ -691,7 +698,8 @@ tidak bergantung pada zona waktu mesin.
 34. ~~**Antrean offline edit/hapus transaksi** — form edit & hapus (daftar/detail) saat offline masuk antrean lokal dengan aksi `create/update/delete`, penggabungan per transaksi, label aksi di `OfflineBar`, batalkan hapus offline, dan idempotensi hapus/update~~ ✅ selesai
 35. ~~**Setoran otomatis tujuan tabungan bulanan** — pengaturan nominal, tanggal 1–28, dompet sumber opsional di form tujuan (migrasi 0016), pemrosesan idempoten sekali per bulan lewat cron harian + tombol "Proses setoran otomatis", transfer otomatis bila dompet sumber dipilih, ikut backup/restore JSON~~ ✅ selesai
 36. ~~**Offline polish** — cache halaman detail/edit transaksi & detail dompet di service worker, navigasi penuh saat offline, serta transaksi antrean offline tampil di daftar (buat/ubah/hapus)~~ ✅ selesai
-37. **Langkah berikutnya** — rilis Play Store saat biaya tersedia (lihat `docs/RILIS-PLAYSTORE-APPSTORE.md`)
+37. ~~**Scan struk otomatis (OCR)** — tombol Scan struk di form transaksi baru + panel di `/impor`: kompres foto di perangkat, baca dengan Gemini API (deskripsi, tanggal, total, kategori, rincian item di catatan), simpan transaksi & riwayat impor `source = ocr`~~ ✅ selesai
+38. **Langkah berikutnya** — rilis Play Store saat biaya tersedia (lihat `docs/RILIS-PLAYSTORE-APPSTORE.md`)
 
 Semua tabel di skema dan fitur inti sudah lengkap; sisa pekerjaan bersifat distribusi & uji
 perangkat.

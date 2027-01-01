@@ -25,6 +25,7 @@ describe("halaman legal publik", () => {
     const text = container.textContent ?? "";
     expect(text).toMatch(/Data akun/);
     expect(text).toMatch(/Supabase/);
+    expect(text).toMatch(/Gemini/);
     expect(text).toMatch(/tidak menjual/i);
     expect(text).toContain(PRIVACY_CONTACT_EMAIL);
     const deleteLink = container.querySelector('a[href="/hapus-akun"]');

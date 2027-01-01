@@ -5,15 +5,16 @@ import { PageHeader } from "@/components/layout/page-header";
 import { ImportManager } from "@/components/imports/import-manager";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getImportsPageData } from "@/lib/data/imports";
+import { toISODate, todayOf } from "@/lib/finance/period";
 
-export const metadata = { title: "Impor CSV" };
+export const metadata = { title: "Impor transaksi" };
 
 export default function ImportPage() {
   return (
     <div>
       <PageHeader
-        title="Impor CSV"
-        subtitle="Pindahkan transaksi dari file CSV dengan pratinjau dulu."
+        title="Impor transaksi"
+        subtitle="Scan struk belanja atau pindahkan transaksi dari CSV dengan pratinjau dulu."
         backHref="/pengaturan"
       />
       <Suspense fallback={<ImportSkeleton />}>
@@ -28,7 +29,14 @@ async function ImportContent() {
   if (!user) redirect("/masuk");
 
   const data = await getImportsPageData(supabase, user.id);
-  return <ImportManager wallets={data.wallets} categories={data.categories} history={data.history} />;
+  return (
+    <ImportManager
+      wallets={data.wallets}
+      categories={data.categories}
+      history={data.history}
+      todayISO={toISODate(todayOf())}
+    />
+  );
 }
 
 function ImportSkeleton() {

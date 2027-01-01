@@ -18,7 +18,7 @@ import {
   type PlannedImportRow,
 } from "@/lib/finance/import";
 import { generateNotifications } from "@/lib/notifications/generate";
-import { transactionSchema } from "@/lib/validation";
+import { fieldErrors, transactionSchema } from "@/lib/validation";
 
 export type ImportState =
   | {
@@ -215,7 +215,7 @@ export async function importTransactionsCsv(
         walletIdByName.set(w.name.trim().toLowerCase().replace(/\s+/g, " "), existing.id);
         continue;
       }
-      await recordImport(supabase, user.id, "failed", {
+      await recordImport(supabase, user.id, "csv", "failed", {
         error: "Gagal membuat dompet baru",
         new_wallets: plan.newWallets.map((x) => x.name),
       });
@@ -246,7 +246,7 @@ export async function importTransactionsCsv(
         categoryIdByKey.set(key, existing.id);
         continue;
       }
-      await recordImport(supabase, user.id, "failed", {
+      await recordImport(supabase, user.id, "csv", "failed", {
         error: "Gagal membuat kategori baru",
         new_categories: plan.newCategories.map((x) => x.name),
       });
@@ -339,7 +339,7 @@ export async function importTransactionsCsv(
   skippedExisting += toInsert.length - inserted;
 
   if (insertError) {
-    await recordImport(supabase, user.id, "failed", {
+    await recordImport(supabase, user.id, "csv", "failed", {
       error: "Gagal menyimpan sebagian transaksi",
       imported: inserted,
       created_wallets: createdWallets,
@@ -361,7 +361,7 @@ export async function importTransactionsCsv(
     };
   }
 
-  await recordImport(supabase, user.id, "imported", {
+  await recordImport(supabase, user.id, "csv", "imported", {
     total_rows: plan.rows.length,
     imported: inserted,
     skipped_existing: skippedExisting,
@@ -397,16 +397,187 @@ export async function importTransactionsCsv(
   };
 }
 
+function parseReceiptMoney(value: FormDataEntryValue | null): number {
+  const raw = typeof value === "string" ? value.replace(/[^\d]/g, "") : "";
+  return Number(raw || 0);
+}
+
+/**
+ * Simpan satu transaksi pengeluaran hasil scan struk (OCR) lalu catat di
+ * riwayat impor dengan source "ocr". `client_id` deterministik supaya klik
+ * ganda / kirim ulang tidak menggandakan transaksi yang sama.
+ */
+export async function saveReceiptTransaction(
+  _prev: ImportState,
+  formData: FormData,
+): Promise<ImportState> {
+  const { supabase, user } = await getCurrentUser();
+  if (!user) return { ok: false, message: SESSION_EXPIRED };
+
+  const parsed = transactionSchema.safeParse({
+    type: "expense",
+    wallet_id: formData.get("wallet_id"),
+    to_wallet_id: null,
+    category_id: formData.get("category_id") || null,
+    amount: parseReceiptMoney(formData.get("amount")),
+    description: formData.get("description") ?? "",
+    note: formData.get("note") || undefined,
+    date: formData.get("date"),
+  });
+  if (!parsed.success) {
+    const fields = fieldErrors(parsed.error);
+    return { ok: false, message: Object.values(fields)[0] ?? "Data transaksi struk belum lengkap." };
+  }
+  const categoryId = parsed.data.category_id;
+  if (!categoryId) return { ok: false, message: "Pilih kategori pengeluaran." };
+
+  const [walletRes, categoryRes] = await Promise.all([
+    supabase
+      .from("wallets")
+      .select("id, name, archived")
+      .eq("id", parsed.data.wallet_id)
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("categories")
+      .select("id, name, type, archived")
+      .eq("id", categoryId)
+      .eq("user_id", user.id)
+      .maybeSingle(),
+  ]);
+  if (walletRes.error) {
+    return { ok: false, message: mapDbError(walletRes.error, "Gagal memeriksa dompet.") };
+  }
+  if (!walletRes.data) return { ok: false, message: "Dompet tidak ditemukan." };
+  if (walletRes.data.archived) {
+    return { ok: false, message: "Dompet sudah diarsipkan. Pilih dompet lain." };
+  }
+  if (categoryRes.error) {
+    return { ok: false, message: mapDbError(categoryRes.error, "Gagal memeriksa kategori.") };
+  }
+  if (!categoryRes.data) return { ok: false, message: "Kategori tidak ditemukan." };
+  if (categoryRes.data.type !== "expense") {
+    return { ok: false, message: "Pilih kategori pengeluaran." };
+  }
+  if (categoryRes.data.archived) {
+    return { ok: false, message: "Kategori sudah diarsipkan. Pilih kategori lain." };
+  }
+
+  const fingerprint = [
+    "ocr",
+    parsed.data.date,
+    parsed.data.type,
+    parsed.data.amount,
+    parsed.data.wallet_id,
+    categoryId,
+    parsed.data.description.trim().toLowerCase(),
+    (parsed.data.note ?? "").trim().toLowerCase(),
+  ].join("|");
+  const clientId = importClientId(user.id, fingerprint);
+
+  const { data: existing, error: existingError } = await supabase
+    .from("transactions")
+    .select("id")
+    .eq("user_id", user.id)
+    .eq("client_id", clientId)
+    .maybeSingle();
+  if (existingError) {
+    return { ok: false, message: mapDbError(existingError, "Gagal memeriksa transaksi yang sudah ada.") };
+  }
+  if (existing) {
+    await recordImport(supabase, user.id, "ocr", "imported", {
+      total_rows: 1,
+      imported: 0,
+      skipped_existing: 1,
+      skipped_invalid: 0,
+      merchant: parsed.data.description,
+    });
+    return {
+      ok: true,
+      imported: 0,
+      skippedExisting: 1,
+      message: "Transaksi struk ini sudah tercatat sebelumnya.",
+    };
+  }
+
+  const base = {
+    user_id: user.id,
+    wallet_id: parsed.data.wallet_id,
+    to_wallet_id: null,
+    category_id: categoryId,
+    type: "expense" as const,
+    amount: parsed.data.amount,
+    description: parsed.data.description,
+    note: parsed.data.note ?? null,
+    date: parsed.data.date,
+    client_id: clientId,
+  };
+  let result = await supabase.from("transactions").insert(base).select("id").single();
+  if (result.error && isMissingDescriptionColumn(result.error)) {
+    const { description, ...rest } = base;
+    result = await supabase
+      .from("transactions")
+      .insert({ ...rest, note: parsed.data.note ?? description })
+      .select("id")
+      .single();
+  }
+  const { data: inserted, error } = result;
+  if (error || !inserted) {
+    if (isUniqueViolation(error)) {
+      await recordImport(supabase, user.id, "ocr", "imported", {
+        total_rows: 1,
+        imported: 0,
+        skipped_existing: 1,
+        skipped_invalid: 0,
+        merchant: parsed.data.description,
+      });
+      return {
+        ok: true,
+        imported: 0,
+        skippedExisting: 1,
+        message: "Transaksi struk ini sudah tercatat sebelumnya.",
+      };
+    }
+    await recordImport(supabase, user.id, "ocr", "failed", {
+      error: "Gagal menyimpan transaksi struk",
+      merchant: parsed.data.description,
+    });
+    return { ok: false, message: mapDbError(error, "Gagal menyimpan transaksi dari struk.") };
+  }
+
+  const itemsCount = Number(formData.get("items_count") ?? 0);
+  await recordImport(supabase, user.id, "ocr", "imported", {
+    total_rows: 1,
+    imported: 1,
+    skipped_existing: 0,
+    skipped_invalid: 0,
+    merchant: parsed.data.description,
+    items_count: Number.isFinite(itemsCount) ? Math.max(0, Math.trunc(itemsCount)) : 0,
+  });
+  try {
+    await generateNotifications(supabase, user.id);
+  } catch {
+    // notifikasi akan dibuat saat halaman Notifikasi dibuka
+  }
+  revalidateImportPages();
+  return {
+    ok: true,
+    imported: 1,
+    message: `Transaksi "${parsed.data.description}" dari struk disimpan.`,
+  };
+}
+
 async function recordImport(
   supabase: SB,
   userId: string,
+  source: "csv" | "ocr",
   status: "imported" | "failed",
   raw: Record<string, unknown>,
 ): Promise<void> {
   try {
     const { error } = await supabase.from("imports").insert({
       user_id: userId,
-      source: "csv",
+      source,
       status,
       raw,
     });

@@ -81,6 +81,11 @@ export default function PrivacyPage() {
               data hanya untuk menyediakan layanan tersebut.
             </>,
             <>
+              <strong>Scan struk otomatis</strong>: jika kamu memakai fitur scan struk, foto
+              struk dikirim ke Google Gemini API untuk dibaca otomatis menjadi data transaksi.
+              Gambar struk tidak disimpan di server HB Wallet.
+            </>,
+            <>
               <strong>Kewajiban hukum</strong>: bila diwajibkan oleh hukum yang berlaku atau
               perintah pengadilan yang sah.
             </>,
