@@ -47,7 +47,9 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | **Aset & kekayaan bersih** | Halaman `/aset`: catat aset di luar dompet (properti/kendaraan/emas/investasi/lainnya) dengan nilai manual, arsip, ringkasan kekayaan bersih = dompet + aset + piutang − utang; kartu ringkas juga tampil di Beranda |
 | **Berbagi budget (viewer + editor)** | Kode undangan sekali pakai di Pengaturan (role Hanya lihat / Bisa mengubah); pemilik bisa mengganti role anggota; `/budget` menampilkan "Budget bersama" dan editor bisa mengubah batas budget pemilik |
 | **Impor CSV** | Halaman `/impor`: file/paste CSV (format ekspor HB Wallet atau bank/e-wallet), petakan kolom, pratinjau baris + error/duplikat, impor batch idempoten, riwayat di `imports` |
-| **Scan struk otomatis (OCR)** | Tombol **Scan struk** di form transaksi baru (prefill deskripsi, tanggal, nominal, kategori, rincian item di catatan) dan panel di `/impor` (form hasil scan bisa diedit, simpan sebagai transaksi pengeluaran + riwayat impor `source = ocr`); foto dikompres di perangkat, dibaca Gemini API (`GEMINI_API_KEY`), gambar tidak disimpan di server |
+| **Scan struk otomatis (OCR)** | Tombol **Scan struk** di form transaksi baru (prefill deskripsi, tanggal, nominal, kategori, rincian item di catatan) dan panel di `/impor` (form hasil scan bisa diedit, simpan sebagai transaksi pengeluaran + riwayat impor `source = ocr`); foto dikompres di perangkat lalu dibaca Gemini API (`GEMINI_API_KEY`) |
+| **Foto struk transaksi** | Foto hasil scan ikut tersimpan di bucket privat Supabase Storage (`receipts`, migrasi 0017: folder per pengguna + policy RLS); thumbnail & lihat ukuran penuh di detail transaksi, hapus foto, ikut terhapus saat reset data / hapus akun |
+| **Sesuaikan saldo dompet** | Tombol/form **Sesuaikan saldo** di `/dompet/[id]`: masukkan saldo asli, lihat pratinjau selisih, otomatis membuat transaksi pemasukan/pengeluaran berkategori "Penyesuaian saldo" |
 | **Notifikasi push (PWA)** | Web Push (RFC 8291 + VAPID) di Pengaturan: aktif/nonaktif per perangkat, tombol kirim tes; jenis notifikasi mengikuti preferensi akun (kartu Notifikasi); service worker menampilkan & membuka tautan notifikasi |
 | **Pengingat & penjadwal harian** | Toggle akun **Pengingat budget**, **Pengingat catat harian**, **Pengingat tagihan rutin**, **Pengingat jatuh tempo utang** di Pengaturan (tersimpan di `profiles.meta.notifPrefs`, ikut semua perangkat); `GET /api/cron` (Vercel Cron 05:00 WIB via `vercel.json`) menjalankan transaksi berulang jatuh tempo + **setoran otomatis tujuan tabungan bulanan** + membuat notifikasi (budget 80%/100%, tagihan rutin, jatuh tempo utang/piutang H-3 s/d 7 hari lewat, pengingat harian bila belum ada transaksi hari itu) lalu mengirim Web Push + push native |
 | **Push native (FCM/APNs)** | Aplikasi Android/iOS memakai `@capacitor/push-notifications`: aktif/nonaktif per perangkat, token disimpan di `native_push_tokens`, server mengirim lewat FCM HTTP v1 (Android) / APNs HTTP/2 (iOS) — tanpa SDK Firebase di server (WebCrypto + HTTP/2 bawaan Node) |
@@ -105,6 +107,11 @@ Catatan migrasi:
   (`auto_save_amount`, `auto_save_day`, `auto_save_wallet_id`, `auto_save_last_month`). Tanpa
   migrasi ini halaman `/tujuan` tetap berjalan, form menyembunyikan pengaturan auto-save dan
   menampilkan petunjuk migrasi; cron melewati pemrosesan auto-save tanpa menggagalkan tugas lain.
+- `supabase/migrations/0017_receipt_photos.sql` menambah kolom `transactions.receipt_path` serta
+  bucket privat `receipts` (batas 2 MB, hanya JPEG/PNG/WebP) dengan policy RLS per folder
+  pengguna (`<auth.uid()>/...`). Tanpa migrasi ini transaksi tetap bisa disimpan dan foto struk
+  dilewati dengan pesan, detail transaksi tidak menampilkan foto, dan reset/hapus akun tetap
+  berjalan (bucket dianggap belum ada).
 - Push native opsional: butuh `FCM_SERVICE_ACCOUNT_JSON` (Android) dan/atau `APNS_KEY_ID`,
   `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (+ opsional `APNS_BUNDLE_ID`, `APNS_HOST`) di environment
   Vercel (lihat `.env.example`). Tanpa itu kartu push native menjelaskan bahwa server belum
@@ -173,6 +180,7 @@ Jalankan **berurutan** di Dashboard Supabase → **SQL Editor**:
 13. `supabase/migrations/0014_category_buckets.sql` - kolom `categories.bucket` untuk kelompok 50/30/20 + backfill kategori bawaan
 14. `supabase/migrations/0015_assets.sql` - tabel `assets` untuk aset di luar dompet & kekayaan bersih (+ RLS)
 15. `supabase/migrations/0016_goal_auto_save.sql` - kolom auto-save bulanan di `goals` (nominal, tanggal, dompet sumber, bulan terakhir diproses)
+16. `supabase/migrations/0017_receipt_photos.sql` - kolom `transactions.receipt_path`, bucket privat `receipts`, policy RLS foto struk per pengguna
 
 Alternatif bila memakai Supabase CLI:
 
@@ -427,6 +435,11 @@ tests/reset-data.test.ts          # reset data keuangan: urutan hapus, seed ulan
 tests/receipt-scan.test.ts        # scan struk: normalisasi hasil Gemini, catatan item, validasi gambar, action & error
 tests/receipt-save.test.ts        # simpan transaksi struk: idempotensi, validasi dompet/kategori, riwayat impor source ocr
 tests/receipt-ui.test.ts          # prefill form transaksi baru & panel scan struk di /impor
+tests/receipt-photo.test.ts       # foto struk: upload/signed URL/hapus objek, fallback migrasi 0017, loader receipt_path
+tests/receipt-cleanup.test.ts     # pembersihan foto struk saat reset data & hapus akun (service role, folder pengguna)
+tests/receipt-detail-ui.test.ts   # detail transaksi: thumbnail, viewer ukuran penuh, hapus foto & konfirmasi
+tests/wallet-adjust.test.ts       # sesuaikan saldo dompet: selisih income/expense, kategori penyesuaian, validasi
+tests/wallet-adjust-ui.test.ts    # form sesuaikan saldo di detail dompet: pratinjau selisih, kirim, pesan
 tests/csv.test.ts                # ekspor CSV aman Excel + proteksi formula
 tests/recurring.test.ts          # tanggal berikutnya aturan berulang
 tests/calendar.test.ts           # grid kalender pemilih tanggal
@@ -699,7 +712,9 @@ tidak bergantung pada zona waktu mesin.
 35. ~~**Setoran otomatis tujuan tabungan bulanan** — pengaturan nominal, tanggal 1–28, dompet sumber opsional di form tujuan (migrasi 0016), pemrosesan idempoten sekali per bulan lewat cron harian + tombol "Proses setoran otomatis", transfer otomatis bila dompet sumber dipilih, ikut backup/restore JSON~~ ✅ selesai
 36. ~~**Offline polish** — cache halaman detail/edit transaksi & detail dompet di service worker, navigasi penuh saat offline, serta transaksi antrean offline tampil di daftar (buat/ubah/hapus)~~ ✅ selesai
 37. ~~**Scan struk otomatis (OCR)** — tombol Scan struk di form transaksi baru + panel di `/impor`: kompres foto di perangkat, baca dengan Gemini API (deskripsi, tanggal, total, kategori, rincian item di catatan), simpan transaksi & riwayat impor `source = ocr`~~ ✅ selesai
-38. **Langkah berikutnya** — rilis Play Store saat biaya tersedia (lihat `docs/RILIS-PLAYSTORE-APPSTORE.md`)
+38. ~~**Simpan foto struk di transaksi** — foto hasil scan disimpan di Supabase Storage bucket privat `receipts` (migrasi 0017), thumbnail + lihat ukuran penuh + hapus di detail transaksi, ikut terhapus saat reset data/hapus akun~~ ✅ selesai (terapkan migrasi 0017)
+39. ~~**Sesuaikan saldo dompet** — form rekonsiliasi di `/dompet/[id]`: saldo asli → pratinjau selisih → transaksi penyesuaian otomatis~~ ✅ selesai
+40. **Langkah berikutnya** — rilis Play Store saat biaya tersedia (lihat `docs/RILIS-PLAYSTORE-APPSTORE.md`)
 
 Semua tabel di skema dan fitur inti sudah lengkap; sisa pekerjaan bersifat distribusi & uji
 perangkat.

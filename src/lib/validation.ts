@@ -62,6 +62,16 @@ export const walletSchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Warna tidak valid").nullable().optional(),
 });
 
+/** Sesuaikan saldo dompet ke saldo asli (rekonsiliasi); nominal boleh 0/minus. */
+export const walletAdjustSchema = z.object({
+  wallet_id: z.uuid("Dompet tidak valid"),
+  actual_balance: z
+    .number({ error: "Saldo asli harus angka" })
+    .int("Saldo asli harus bilangan bulat rupiah")
+    .min(-1_000_000_000_000, "Saldo asli terlalu kecil")
+    .max(MAX_AMOUNT, "Saldo asli terlalu besar"),
+});
+
 export const categorySchema = z.object({
   name: z.string().trim().min(1, "Nama kategori wajib diisi").max(40, "Maksimal 40 karakter"),
   icon: z.string().min(1).max(40).default("tag"),

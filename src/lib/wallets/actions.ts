@@ -3,8 +3,19 @@
 import { revalidatePath } from "next/cache";
 
 import { getCurrentUser } from "@/lib/auth/session";
+import { getWalletsWithBalance } from "@/lib/data/finance";
 import { mapDbError } from "@/lib/errors";
-import { fieldErrors, uuidSchema, walletSchema } from "@/lib/validation";
+import { formatRupiah } from "@/lib/finance/format";
+import { toISODate, todayOf } from "@/lib/finance/period";
+import { generateNotifications } from "@/lib/notifications/generate";
+import { insertLedgerTransaction } from "@/lib/transactions/ledger";
+import {
+  MAX_AMOUNT,
+  fieldErrors,
+  uuidSchema,
+  walletAdjustSchema,
+  walletSchema,
+} from "@/lib/validation";
 import type { WalletType } from "@/types/db";
 
 export type WalletState =
@@ -107,6 +118,149 @@ export async function setWalletArchived(id: string, archived: boolean): Promise<
 
   revalidateWalletPages();
   return { ok: true, message: archived ? "Dompet diarsipkan." : "Dompet diaktifkan lagi." };
+}
+
+const ADJUST_CATEGORY_NAME = "Penyesuaian saldo";
+
+type ActionSupabase = Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>;
+
+/**
+ * Cari kategori "Penyesuaian saldo" untuk tipe pemasukan/pengeluaran; buat
+ * bila belum ada, atau aktifkan lagi bila sebelumnya diarsipkan.
+ */
+async function ensureAdjustCategory(
+  supabase: ActionSupabase,
+  userId: string,
+  type: "income" | "expense",
+): Promise<{ id: string | null; error: unknown }> {
+  const { data: rows, error: findError } = await supabase
+    .from("categories")
+    .select("id, name, archived")
+    .eq("user_id", userId)
+    .eq("type", type)
+    .order("sort_order");
+  if (findError) return { id: null, error: findError };
+
+  const list = (rows ?? []) as Array<{ id: string; name: string; archived?: boolean }>;
+  const match = list.find(
+    (c) => c.name.trim().toLowerCase() === ADJUST_CATEGORY_NAME.toLowerCase(),
+  );
+  if (match) {
+    if (match.archived) {
+      const { error: restoreError } = await supabase
+        .from("categories")
+        .update({ archived: false })
+        .eq("id", match.id)
+        .eq("user_id", userId);
+      if (restoreError) return { id: null, error: restoreError };
+    }
+    return { id: match.id, error: null };
+  }
+
+  const { data: inserted, error: insertError } = await supabase
+    .from("categories")
+    .insert({
+      user_id: userId,
+      name: ADJUST_CATEGORY_NAME,
+      type,
+      icon: "tag",
+      archived: false,
+    })
+    .select("id")
+    .single();
+  if (insertError) {
+    // Balapan dua permintaan: ambil kategori yang mungkin baru dibuat.
+    const { data: raced } = await supabase
+      .from("categories")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("type", type)
+      .eq("name", ADJUST_CATEGORY_NAME)
+      .maybeSingle();
+    if (raced?.id) return { id: raced.id, error: null };
+    return { id: null, error: insertError };
+  }
+  return { id: inserted?.id ?? null, error: insertError };
+}
+
+/**
+ * Sesuaikan saldo dompet ke saldo asli (rekonsiliasi). Selisih antara saldo
+ * tercatat dan saldo asli dicatat sebagai satu transaksi pemasukan atau
+ * pengeluaran berkategori "Penyesuaian saldo".
+ */
+export async function adjustWalletBalance(
+  _prev: WalletState,
+  formData: FormData,
+): Promise<WalletState> {
+  const rawActual = formData.get("actual_balance");
+  const parsed = walletAdjustSchema.safeParse({
+    wallet_id: formData.get("wallet_id"),
+    actual_balance:
+      typeof rawActual === "string" && rawActual.trim() !== "" ? Number(rawActual) : Number.NaN,
+  });
+  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
+
+  const { supabase, user } = await getCurrentUser();
+  if (!user) return { message: "Sesi habis. Muat ulang halaman lalu coba lagi." };
+
+  const { wallets, balances } = await getWalletsWithBalance(supabase, user.id);
+  const wallet = wallets.find((w) => w.id === parsed.data.wallet_id);
+  if (!wallet) return { message: NOT_FOUND };
+  if (wallet.archived) {
+    return { message: "Dompet sudah diarsipkan. Aktifkan dulu untuk menyesuaikan saldo." };
+  }
+
+  const currentBalance = balances.get(wallet.id) ?? 0;
+  const actual = Math.trunc(parsed.data.actual_balance);
+  const delta = actual - currentBalance;
+  if (delta === 0) {
+    return {
+      ok: false,
+      message: "Saldo tercatat sudah sama dengan saldo asli. Tidak ada penyesuaian yang dibuat.",
+    };
+  }
+  if (Math.abs(delta) > MAX_AMOUNT) return { message: "Selisih saldo terlalu besar." };
+
+  const type: "income" | "expense" = delta > 0 ? "income" : "expense";
+  const category = await ensureAdjustCategory(supabase, user.id, type);
+  if (!category.id) {
+    return { message: mapDbError(category.error, "Gagal menyiapkan kategori penyesuaian saldo.") };
+  }
+
+  const { id, error } = await insertLedgerTransaction(supabase, {
+    userId: user.id,
+    type,
+    walletId: wallet.id,
+    categoryId: category.id,
+    amount: Math.abs(delta),
+    description: ADJUST_CATEGORY_NAME,
+    date: toISODate(todayOf()),
+  });
+  if (error || !id) {
+    return {
+      message: mapDbError(error, "Gagal menyimpan penyesuaian saldo. Coba lagi sebentar lagi."),
+    };
+  }
+
+  try {
+    await generateNotifications(supabase, user.id);
+  } catch {
+    // notifikasi akan dibuat saat halaman Notifikasi dibuka
+  }
+
+  revalidateWalletPages();
+  revalidatePath(`/dompet/${wallet.id}`);
+  revalidatePath("/transaksi");
+  revalidatePath("/laporan");
+  revalidatePath("/budget");
+  revalidatePath("/notifikasi");
+
+  return {
+    ok: true,
+    message:
+      `Saldo ${wallet.name} disesuaikan ${delta > 0 ? "+" : "−"}${formatRupiah(Math.abs(delta))} ` +
+      `dan dicatat sebagai ${type === "income" ? "pemasukan" : "pengeluaran"}.`,
+  };
 }
 
 /**

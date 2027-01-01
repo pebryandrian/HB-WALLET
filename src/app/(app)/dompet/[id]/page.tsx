@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Money } from "@/components/privacy/privacy-provider";
 import { TransactionList } from "@/components/transaction/transaction-list";
 import { WalletCardFace } from "@/components/wallet/wallet-card-face";
+import { AdjustBalance } from "@/components/wallet/adjust-balance";
 import { getCurrentUser, getViewerProfile } from "@/lib/auth/session";
 import { getWalletsWithBalance } from "@/lib/data/finance";
 import { getTransactionsPageData } from "@/lib/data/transactions";
@@ -83,6 +84,13 @@ async function WalletDetailContent({ params }: { params: Promise<{ id: string }>
           <Money amount={flow.transferOut} />
         </FlowTile>
       </div>
+
+      <AdjustBalance
+        walletId={wallet.id}
+        walletName={wallet.name}
+        currentBalance={balance}
+        archived={wallet.archived}
+      />
 
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
