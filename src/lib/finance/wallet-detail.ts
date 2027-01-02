@@ -3,6 +3,8 @@ export interface WalletFlowSummary {
   expense: number;
   transferIn: number;
   transferOut: number;
+  /** Selisih pemasukan − pengeluaran (tanpa transfer). */
+  net: number;
   count: number;
 }
 
@@ -39,5 +41,5 @@ export function summarizeWalletFlow(
       if (t.to_wallet_id === walletId) transferIn += t.amount;
     }
   }
-  return { income, expense, transferIn, transferOut, count };
+  return { income, expense, transferIn, transferOut, net: income - expense, count };
 }

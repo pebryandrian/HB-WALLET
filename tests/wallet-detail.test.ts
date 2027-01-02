@@ -20,7 +20,19 @@ describe("summarizeWalletFlow", () => {
       expense: 120_000,
       transferIn: 75_000,
       transferOut: 200_000,
+      net: 380_000,
       count: 4,
+    });
+  });
+
+  it("computes a negative net difference when expenses exceed income", () => {
+    expect(summarizeWalletFlow(OTHER, txns)).toEqual({
+      income: 0,
+      expense: 999_000,
+      transferIn: 200_000,
+      transferOut: 75_000,
+      net: -999_000,
+      count: 3,
     });
   });
 
@@ -30,6 +42,7 @@ describe("summarizeWalletFlow", () => {
       expense: 0,
       transferIn: 0,
       transferOut: 0,
+      net: 0,
       count: 0,
     });
   });

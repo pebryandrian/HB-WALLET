@@ -78,6 +78,8 @@ async function DashboardContent({
   const isCurrentMonth = s.monthISO === currentLabelISO;
 
   const topExpense = s.expenseBreakdown.slice(0, 5);
+  // Selisih arus kas periode terpilih: pemasukan − pengeluaran.
+  const netThisPeriod = s.incomeThisPeriod - s.spentThisPeriod;
 
   return (
     <>
@@ -168,6 +170,26 @@ async function DashboardContent({
           <p className="text-xs font-bold tracking-wide text-ink/70 uppercase">Pengeluaran</p>
           <p className="tabular mt-2 font-display text-lg font-bold text-ink">
             <Money amount={s.spentThisPeriod} />
+          </p>
+        </StaggerItem>
+        <StaggerItem className="col-span-2 rounded-card border-2 border-ink bg-block-blue p-5 text-ink shadow-ink">
+          <p className="text-xs font-bold tracking-wide text-ink/70 uppercase">
+            Selisih pemasukan − pengeluaran
+          </p>
+          <p
+            className={cn(
+              "tabular mt-2 font-display text-lg font-bold",
+              netThisPeriod < 0 ? "text-block-danger" : "text-ink",
+            )}
+          >
+            <Money amount={netThisPeriod} signed={netThisPeriod > 0 ? "income" : "neutral"} />
+          </p>
+          <p className="mt-1 text-[11px] font-semibold text-ink/70">
+            {netThisPeriod > 0
+              ? "Pemasukan lebih besar dari pengeluaran."
+              : netThisPeriod < 0
+                ? "Pengeluaran lebih besar dari pemasukan."
+                : "Pemasukan dan pengeluaran sama besar."}
           </p>
         </StaggerItem>
       </Stagger>

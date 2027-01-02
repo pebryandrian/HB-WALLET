@@ -83,6 +83,16 @@ async function WalletDetailContent({ params }: { params: Promise<{ id: string }>
         <FlowTile label="Transfer keluar" block="bg-block-orange">
           <Money amount={flow.transferOut} />
         </FlowTile>
+        <FlowTile
+          label="Selisih"
+          hint="Pemasukan − pengeluaran"
+          block={flow.net < 0 ? "bg-block-pink" : "bg-block-blue"}
+          className="col-span-2"
+        >
+          <span className={flow.net < 0 ? "text-block-danger" : undefined}>
+            <Money amount={flow.net} signed={flow.net > 0 ? "income" : "neutral"} />
+          </span>
+        </FlowTile>
       </div>
 
       <AdjustBalance
@@ -118,19 +128,24 @@ async function WalletDetailContent({ params }: { params: Promise<{ id: string }>
 
 function FlowTile({
   label,
+  hint,
   block,
+  className,
   children,
 }: {
   label: string;
+  hint?: string;
   block: string;
+  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn("rounded-card border-2 border-ink p-4 text-ink shadow-ink", block)}>
+    <div className={cn("rounded-card border-2 border-ink p-4 text-ink shadow-ink", block, className)}>
       <p className="text-[10px] font-bold tracking-wide text-ink/70 uppercase">{label}</p>
       <p className="tabular mt-1.5 font-display text-base font-bold">
         {children}
       </p>
+      {hint ? <p className="mt-1 text-[10px] font-semibold text-ink/70">{hint}</p> : null}
     </div>
   );
 }

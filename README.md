@@ -34,7 +34,7 @@ budget, dan lihat ke mana uang pergi lewat insight yang mudah dipahami.
 | **Cadangan & pulihkan (JSON)** | Di Pengaturan: **Unduh backup (JSON)** (`GET /api/backup`, semua dompet/kategori/transaksi/budget/tujuan/utang/aset/aturan berulang) dan **Pulihkan dari file backup** setelah konfirmasi; ID & relasi dipetakan ulang sehingga aman untuk akun mana pun; preferensi akun & budget bersama tidak ikut |
 | **Notifikasi tanpa nominal** | Preferensi akun "Sembunyikan nominal di notifikasi" (default aktif): isi notifikasi/push tidak memuat angka rupiah, aman di layar kunci |
 | **Keamanan HTTP** | Header `Content-Security-Policy` (script/style inline khusus skrip pra-paint & React, connect hanya self + Supabase, form-action self + Google OAuth), `Permissions-Policy`, `Cross-Origin-Opener-Policy`, HSTS (produksi), `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` di `next.config.ts` |
-| **Dashboard** | Saldo, sisa budget, transaksi terakhir, breakdown kategori |
+| **Dashboard** | Saldo, sisa budget, pemasukan, pengeluaran, selisih pemasukan − pengeluaran, transaksi terakhir, breakdown kategori |
 | **Statistik** | Ringkasan, tren harian, perbandingan periode, kebocoran kecil |
 | **Pengaturan** | Profil, tanggal gajian, tema, ubah password, keluar; **Zona bahaya** berisi **Reset semua data keuangan** (akun, tema, tanggal gajian, & langganan notifikasi tetap; kategori bawaan dibuat ulang) dan **Hapus akun** permanen |
 | Tema & komponen UI | Terang & gelap (Neo-Brutalism), Button, Field, Card, ProgressBar, MoneyInput, OptionPicker, DatePicker |
