@@ -72,9 +72,20 @@ describe("privacy mode", () => {
     render(h("div", null, h(PrivacyQuickToggle), h(Money, { amount: 500000 })));
     const button = screen.getByRole("button", { name: "Sembunyikan nominal (mode privasi)" });
     expect(button.getAttribute("aria-pressed")).toBe("false");
+    // Base state: garis tema + permukaan + teks tema (terbaca di terang/gelap).
+    expect(button.className).toContain("bg-surface");
+    expect(button.className).toContain("text-fg");
+    expect(button.className).not.toContain("bg-block-blue");
     fireEvent.click(button);
     expect(document.documentElement.dataset.privacy).toBe("on");
-    expect(screen.getByRole("button", { name: "Tampilkan nominal" }).getAttribute("aria-pressed")).toBe("true");
+    const active = screen.getByRole("button", { name: "Tampilkan nominal" });
+    expect(active.getAttribute("aria-pressed")).toBe("true");
+    // Saat aktif: satu set kelas blok biru + tinta gelap tanpa utility dasar
+    // yang bisa menimpa warna di tema gelap (ikon mata tetap terlihat).
+    expect(active.className).toContain("bg-block-blue");
+    expect(active.className).toContain("text-ink");
+    expect(active.className).not.toContain("bg-surface");
+    expect(active.className).not.toContain("text-fg");
     expect(await screen.findByText("Rp•••••")).toBeTruthy();
   });
 

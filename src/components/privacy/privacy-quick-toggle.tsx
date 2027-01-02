@@ -23,8 +23,13 @@ export function PrivacyQuickToggle({ className }: { className?: string }) {
       aria-pressed={hidden}
       title={label}
       className={cn(
-        "grid size-11 shrink-0 place-items-center rounded-xl border-2 border-border bg-surface text-fg shadow-nb-xs transition hover:bg-surface-2 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none",
-        hidden && "bg-block-blue text-ink",
+        "grid size-11 shrink-0 place-items-center rounded-xl border-2 transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none",
+        // Jangan campur utility warna dasar dengan varian aktif: di tema
+        // gelap `bg-surface`/`text-fg` bisa menimpa biru/tinta sehingga ikon
+        // mata (EyeOff) hilang. Pilih satu set kelas sesuai state.
+        hidden
+          ? "border-ink bg-block-blue text-ink shadow-ink-xs hover:brightness-95"
+          : "border-border bg-surface text-fg shadow-nb-xs hover:bg-surface-2",
         className,
       )}
     >
